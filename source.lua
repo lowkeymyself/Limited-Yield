@@ -4965,6 +4965,7 @@ CMDs[#CMDs + 1] = {NAME = 'playsound [id]', DESC = 'Creates and plays a Sound wi
 CMDs[#CMDs + 1] = {NAME = 'stopsound', DESC = 'Stops and removes all sounds created by playsound'}
 CMDs[#CMDs + 1] = {NAME = 'freecamtp', DESC = 'Teleports you to where your freecam is currently looking'}
 CMDs[#CMDs + 1] = {NAME = 'konstant', DESC = 'Loads the konstant script'}
+CMDs[#CMDs + 1] = {NAME = 'delayanim / animdelay [ms]', DESC = 'Holds your current animation for N milliseconds before switching to the new one'}
 -- wait()
 
 for i = 1, #CMDs do
@@ -13934,6 +13935,200 @@ addcmd('konstant', {}, function(args, speaker)
 	else
 		notify("konstant", "Loaded")
 	end
+end)
+
+-- ==========================================================================
+-- delayanim / animdelay
+-- Holds the animation you are already playing (idle) and queues the new one
+-- (walk/run/jump/fall) for N milliseconds, then drops it in. Stops fired by
+-- the Animate script during the hold are swallowed so the old anim keeps
+-- looping instead of freezing you in an A-pose.
+-- ==========================================================================
+animDelayMs = 0
+animDelay = {
+	animator = nil,
+	charConn = nil,
+	playConn = nil,
+	snapConn = nil,
+	hooked = false,
+	oldNamecall = nil,
+	tracks = setmetatable({}, { __mode = "k" }),
+	playing = {},
+	held = {},
+	queue = {},
+	deadline = 0,
+	busy = false,
+}
+
+function animDelay.localAnimator()
+	local char = Players.LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum and hum:FindFirstChildOfClass("Animator") or nil
+end
+
+function animDelay.isOurTrack(track)
+	local s = animDelay
+	if s.tracks[track] then return true end
+	return s.animator ~= nil and track.Parent == s.animator
+end
+
+function animDelay.flush()
+	local s = animDelay
+	s.busy = true
+	for _, t in ipairs(s.held) do
+		pcall(function()
+			if t.IsPlaying then t:Stop(0.1) end
+		end)
+	end
+	local newest = s.queue[#s.queue]
+	for _, t in ipairs(s.queue) do
+		if t ~= newest then
+			pcall(function() t:Stop(0) end)
+		end
+	end
+	if newest then
+		pcall(function() newest:Play(0.1) end)
+	end
+	s.busy = false
+	s.held, s.queue, s.deadline = {}, {}, 0
+	s.playing = newest and { newest } or {}
+end
+
+function animDelay.blockPlay(track)
+	local s = animDelay
+	if s.deadline == 0 then
+		local held = {}
+		for _, t in ipairs(s.playing) do
+			if t ~= track then
+				held[#held + 1] = t
+			end
+		end
+		s.held = held
+		s.deadline = os.clock() + (animDelayMs / 1000)
+		task.delay(animDelayMs / 1000, function()
+			if s.deadline ~= 0 then animDelay.flush() end
+		end)
+		if #held > 0 then
+			s.busy = true
+			for _, t in ipairs(held) do
+				pcall(function()
+					if not t.IsPlaying then t:Play(0) end
+				end)
+			end
+			s.busy = false
+		end
+	end
+	s.queue[#s.queue + 1] = track
+end
+
+function animDelay.blockStop(track)
+	local s = animDelay
+	if s.deadline == 0 then return false end
+	for _, t in ipairs(s.held) do
+		if t == track then return true end
+	end
+	return false
+end
+
+function animDelay.intercept(...)
+	local s = animDelay
+	if animDelayMs <= 0 then return s.oldNamecall(...) end
+	local method = getnamecallmethod and getnamecallmethod() or ""
+	if s.busy or (method ~= "Play" and method ~= "Stop") then
+		return s.oldNamecall(...)
+	end
+	local target = ...
+	if typeof(target) == "Instance" and target:IsA("AnimationTrack") and animDelay.isOurTrack(target) then
+		if method == "Play" then
+			s.tracks[target] = true
+			animDelay.blockPlay(target)
+			return
+		elseif animDelay.blockStop(target) then
+			return
+		end
+	end
+	return s.oldNamecall(...)
+end
+
+function animDelay.install()
+	local s = animDelay
+	if s.hooked then return true end
+	if not hookmetamethod or not getnamecallmethod then return false end
+	s.oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+		return animDelay.intercept(...)
+	end))
+	s.hooked = true
+	return true
+end
+
+function animDelay.bind()
+	local s = animDelay
+	if s.playConn then s.playConn:Disconnect() end
+	if s.snapConn then s.snapConn:Disconnect() end
+	s.playConn, s.snapConn = nil, nil
+	s.held, s.queue, s.playing, s.deadline = {}, {}, {}, 0
+	s.animator = animDelay.localAnimator()
+	if not s.animator then
+		task.delay(0.5, function()
+			if animDelayMs > 0 and not s.playConn then animDelay.bind() end
+		end)
+		return
+	end
+	s.playConn = s.animator.AnimationPlayed:Connect(function(track)
+		s.tracks[track] = true
+	end)
+	s.snapConn = RunService.Heartbeat:Connect(function()
+		if animDelayMs <= 0 or s.deadline ~= 0 or not s.animator then return end
+		local list = {}
+		for _, t in ipairs(s.animator:GetPlayingAnimationTracks()) do
+			if t.IsPlaying then
+				list[#list + 1] = t
+			end
+		end
+		if #list > 0 then s.playing = list end
+	end)
+end
+
+function animDelay.watch()
+	local s = animDelay
+	if s.charConn then return end
+	s.charConn = Players.LocalPlayer.CharacterAdded:Connect(function()
+		if animDelayMs > 0 then
+			task.wait(0.15)
+			animDelay.bind()
+		end
+	end)
+end
+
+addcmd("delayanim", {"delayanimation", "animationdelay", "animdelay"}, function(args, speaker)
+	local arg = args[1]
+	if not arg then
+		notify("delayanim", "Keeps your current animation for N ms before switching to the new one.\n;delayanim [ms]  •  current: " .. tostring(animDelayMs) .. "ms")
+		return
+	end
+	local num = tonumber(arg)
+	if not num then
+		notify("delayanim", "Needs a number in milliseconds, e.g. ;delayanim 2000")
+		return
+	end
+	num = math.clamp(math.floor(num), 0, 60000)
+
+	if num <= 0 then
+		animDelayMs = 0
+		animDelay.flush()
+		notify("delayanim", "Animation delay off")
+		return
+	end
+
+	if not animDelay.install() then
+		notify("Incompatible Exploit", "delayanim needs hookmetamethod and getnamecallmethod")
+		return
+	end
+
+	animDelayMs = num
+	animDelay.watch()
+	animDelay.bind()
+	notify("delayanim", "Animations delayed by " .. num .. "ms")
 end)
 
 if IsOnMobile then
