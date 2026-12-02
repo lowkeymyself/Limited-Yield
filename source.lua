@@ -6,12 +6,17 @@ end
 pcall(function() getgenv().IY_LOADED = true end)
 if not game:IsLoaded() then game.Loaded:Wait() end
 
+currentVersion = "6.5"
+
 function missing(t, f, fallback)
 	if type(f) == t then return f end
 	return fallback
 end
 
 cloneref = missing("function", cloneref, function(...) return ... end)
+gethui = missing("function", gethui or get_hidden_gui)
+syn = missing("table", syn)
+syn_protect_gui = missing("function", syn and syn.protect_gui)
 sethidden =  missing("function", sethiddenproperty or set_hidden_property or set_hidden_prop)
 gethidden =  missing("function", gethiddenproperty or get_hidden_property or get_hidden_prop)
 queueteleport =  missing("function", queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport))
@@ -40,7 +45,7 @@ hookfunction = missing("function", hookfunction)
 hookmetamethod = missing("function", hookmetamethod)
 getnamecallmethod = missing("function", getnamecallmethod or get_namecall_method)
 checkcaller = missing("function", checkcaller, function() return false end)
-newcclosure = missing("function", newcclosure)
+newcclosure = missing("function", newcclosure, function(f, ...) return f(...) end)
 getgc = missing("function", getgc or get_gc_objects)
 setthreadidentity = missing("function", setthreadidentity or (syn and syn.set_thread_identity) or syn_context_set or setthreadcontext)
 replicatesignal = missing("function", replicatesignal)
@@ -64,6 +69,7 @@ Players = Services.Players
 UserInputService = Services.UserInputService
 TweenService = Services.TweenService
 HttpService = Services.HttpService
+ExperienceService = Services.ExperienceService
 MarketplaceService = Services.MarketplaceService
 RunService = Services.RunService
 TeleportService = Services.TeleportService
@@ -89,6 +95,7 @@ TextChatService = Services.TextChatService
 CaptureService = Services.CaptureService
 VoiceChatService = Services.VoiceChatService
 SocialService = Services.SocialService
+LogService = Services.LogService
 
 PlayerGui = cloneref(Players.LocalPlayer:FindFirstChildWhichIsA("PlayerGui"))
 COREGUI = Services.CoreGui or PlayerGui
@@ -117,7 +124,8 @@ local iyassets = {
 	["infiniteyield/assets/minimize.png"] = "rbxassetid://2406617031",
 	["infiniteyield/assets/pin.png"] = "rbxassetid://6234691350",
 	["infiniteyield/assets/reference.png"] = "rbxassetid://3523243755",
-	["infiniteyield/assets/settings.png"] = "rbxassetid://1204397029"
+	["infiniteyield/assets/settings.png"] = "rbxassetid://1204397029",
+	["infiniteyield/assets/scrollbar.png"] = "rbxassetid://75024581433929"
 }
 
 local function getcustomasset(asset)
@@ -133,7 +141,7 @@ local function getcustomasset(asset)
 end
 
 if makefolder and isfolder and writefile and isfile then
-	pcall(function() -- good executor trust
+	pcall(function() -- current executors have a bad filesystem don't blame me
 		local assets = "https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/"
 		for _, folder in {"infiniteyield", "infiniteyield/assets"} do
 			if not isfolder(folder) then
@@ -141,18 +149,17 @@ if makefolder and isfolder and writefile and isfile then
 			end
 		end
 		for path in iyassets do
-			if not isfile(path) then
+			if not isfile(path) and path ~= 'infiniteyield/assets/scrollbar.png' then
 				writefile(path, game:HttpGet((path:gsub("infiniteyield/", assets))))
 			end
 		end
 		pcall(function()
 			writefile("infiniteyield/assets/logo.png", game:HttpGet("https://raw.githubusercontent.com/lowkeymyself/Limited-Yield/main/logo.png"))
 		end)
+		-- certain phones still have the assets appear in your gallery regardless of a .nomedia file
 		if IsOnMobile then writefile("infiniteyield/assets/.nomedia", "") end
 	end)
 end
-
-currentVersion = "6.4.2"
 
 ScaledHolder = Instance.new("Frame")
 Scale = Instance.new("UIScale")
@@ -299,20 +306,19 @@ end
 
 PARENT = nil
 MAX_DISPLAY_ORDER = 1.7976931348623157e308
-if get_hidden_gui or gethui then
-    local hiddenUI = get_hidden_gui or gethui
+if gethui then
     local Main = Instance.new("ScreenGui")
     Main.Name = randomString()
     Main.ResetOnSpawn = false
     Main.DisplayOrder = MAX_DISPLAY_ORDER
-    Main.Parent = hiddenUI()
+    Main.Parent = gethui()
     PARENT = Main
-elseif (not is_sirhurt_closure) and (syn and syn.protect_gui) then
+elseif (not is_sirhurt_closure) and syn_protect_gui then
     local Main = Instance.new("ScreenGui")
     Main.Name = randomString()
     Main.ResetOnSpawn = false
     Main.DisplayOrder = MAX_DISPLAY_ORDER
-    syn.protect_gui(Main)
+    syn_protect_gui(Main)
     Main.Parent = COREGUI
     PARENT = Main
 elseif COREGUI:FindFirstChild("RobloxGui") then
@@ -757,7 +763,7 @@ Logo.Parent = Holder
 Logo.BackgroundTransparency = 1
 Logo.BorderSizePixel = 0
 Logo.AnchorPoint = Vector2.new(0.5, 0.5)
-Logo.Position = UDim2.new(0, 125, 0, 55)
+Logo.Position = UDim2.new(0, 125, 0, 132)
 Logo.Size = UDim2.new(0, 200, 0, 92)
 Logo.Image = getcustomasset("infiniteyield/assets/logo.png")
 Logo.ImageTransparency = 0
@@ -2127,6 +2133,27 @@ function chatMessage(str)
 	end
 end
 
+function tryLoading(ls)
+	local success, err = pcall(function()
+    	loadstring(game:HttpGet(ls))()
+	end)
+
+	if not success then 
+   		notify("Load Failed", "Error: " .. tostring(err)) 
+	end
+end
+
+-- unused
+function tryLoadingAsync(ls)
+	local success, err = pcall(function()
+    	loadstring(game:HttpGetAsync(ls))()
+	end)
+
+	if not success then 
+   		notify("Load Failed", "Error: " .. tostring(err)) 
+	end
+end
+
 function getHierarchy(obj)
 	local fullname
 	local period
@@ -3315,60 +3342,57 @@ function CreateLabel(Name, Text)
 	end
 end
 
-function CreateJoinLabel(plr,ID)
-	if #scroll_3:GetChildren() >= 2546 then
-		scroll_3:ClearAllChildren()
-	end
-	local infoFrame = Instance.new("Frame")
-	local info1 = Instance.new("TextLabel")
-	local info2 = Instance.new("TextLabel")
-	local ImageLabel_3 = Instance.new("ImageLabel")
-	infoFrame.Name = randomString()
-	infoFrame.Parent = scroll_3
-	infoFrame.BackgroundColor3 = Color3.new(1, 1, 1)
-	infoFrame.BackgroundTransparency = 1
-	infoFrame.BorderColor3 = Color3.new(0.18, 0.18, 0.18)
-	infoFrame.Size = UDim2.new(1, 0, 0, 50)
-	info1.Name = randomString()
-	info1.Parent = infoFrame
-	info1.BackgroundTransparency = 1
-	info1.BorderSizePixel = 0
-	info1.Position = UDim2.new(0, 45, 0, 0)
-	info1.Size = UDim2.new(0, 135, 1, 0)
-	info1.ZIndex = 10
-	info1.Font = Enum.Font.SourceSans
-	info1.FontSize = Enum.FontSize.Size14
-	info1.Text = "Username: "..plr.Name.."\nJoined Server: "..Time()
-	info1.TextColor3 = Color3.new(1, 1, 1)
-	info1.TextWrapped = true
-	info1.TextXAlignment = Enum.TextXAlignment.Left
-	info2.Name = randomString()
-	info2.Parent = infoFrame
-	info2.BackgroundTransparency = 1
-	info2.BorderSizePixel = 0
-	info2.Position = UDim2.new(0, 185, 0, 0)
-	info2.Size = UDim2.new(0, 140, 1, -5)
-	info2.ZIndex = 10
-	info2.Font = Enum.Font.SourceSans
-	info2.FontSize = Enum.FontSize.Size14
-	info2.Text = "User ID: "..ID.."\nAccount Age: "..plr.AccountAge.."\nJoined Roblox: Loading..."
-	info2.TextColor3 = Color3.new(1, 1, 1)
-	info2.TextWrapped = true
-	info2.TextXAlignment = Enum.TextXAlignment.Left
-	info2.TextYAlignment = Enum.TextYAlignment.Center
-	ImageLabel_3.Parent = infoFrame
-	ImageLabel_3.BackgroundTransparency = 1
-	ImageLabel_3.BorderSizePixel = 0
-	ImageLabel_3.Size = UDim2.new(0, 45, 1, 0)
-	ImageLabel_3.Image = Players:GetUserThumbnailAsync(ID, Enum.ThumbnailType.AvatarThumbnail, Enum.ThumbnailSize.Size420x420)
-	scroll_3.CanvasSize = UDim2.new(0, 0, 0, listlayout.AbsoluteContentSize.Y)
-	scroll_3.CanvasPosition = Vector2.new(0,scroll_2.CanvasPosition.Y+infoFrame.AbsoluteSize.Y)
-	wait()
-	local user = game:HttpGet("https://users.roblox.com/v1/users/"..ID)
-	local json = HttpService:JSONDecode(user)
-	local date = json["created"]:sub(1,10)
-	local splitDates = string.split(date,"-")
-	info2.Text = string.gsub(info2.Text, "Loading...",splitDates[2].."/"..splitDates[3].."/"..splitDates[1])
+function CreateJoinLabel(player, userId)
+    if #scroll_3:GetChildren() >= 2546 then
+        scroll_3:ClearAllChildren()
+    end
+    local infoFrame = Instance.new("Frame")
+    local info1 = Instance.new("TextLabel")
+    local info2 = Instance.new("TextLabel")
+    local ImageLabel_3 = Instance.new("ImageLabel")
+    infoFrame.Name = randomString()
+    infoFrame.Parent = scroll_3
+    infoFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+    infoFrame.BackgroundTransparency = 1
+    infoFrame.BorderColor3 = Color3.new(0.18, 0.18, 0.18)
+    infoFrame.Size = UDim2.new(1, 0, 0, 50)
+    info1.Name = randomString()
+    info1.Parent = infoFrame
+    info1.BackgroundTransparency = 1
+    info1.BorderSizePixel = 0
+    info1.Position = UDim2.new(0, 45, 0, 0)
+    info1.Size = UDim2.new(0, 135, 1, 0)
+    info1.ZIndex = 10
+    info1.Font = Enum.Font.SourceSans
+    info1.FontSize = Enum.FontSize.Size14
+    info1.Text = "Username: " .. player.Name .. "\nJoined Server: " .. Time()
+    info1.TextColor3 = Color3.new(1, 1, 1)
+    info1.TextWrapped = true
+    info1.TextXAlignment = Enum.TextXAlignment.Left
+    info2.Name = randomString()
+    info2.Parent = infoFrame
+    info2.BackgroundTransparency = 1
+    info2.BorderSizePixel = 0
+    info2.Position = UDim2.new(0, 185, 0, 0)
+    info2.Size = UDim2.new(0, 140, 1, -5)
+    info2.ZIndex = 10
+    info2.Font = Enum.Font.SourceSans
+    info2.FontSize = Enum.FontSize.Size14
+    info2.Text = "User ID: " .. userId .. "\nAccount Age: " .. player.AccountAge .. "\nJoined Roblox: Loading..."
+    info2.TextColor3 = Color3.new(1, 1, 1)
+    info2.TextWrapped = true
+    info2.TextXAlignment = Enum.TextXAlignment.Left
+    info2.TextYAlignment = Enum.TextYAlignment.Center
+    ImageLabel_3.Parent = infoFrame
+    ImageLabel_3.BackgroundTransparency = 1
+    ImageLabel_3.BorderSizePixel = 0
+    ImageLabel_3.Size = UDim2.new(0, 45, 1, 0)
+    ImageLabel_3.Image = Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.AvatarThumbnail, Enum.ThumbnailSize.Size420x420)
+    scroll_3.CanvasSize = UDim2.new(0, 0, 0, listlayout.AbsoluteContentSize.Y)
+    scroll_3.CanvasPosition = Vector2.new(0, scroll_2.CanvasPosition.Y + infoFrame.AbsoluteSize.Y)
+    local date = os.date("!%Y-%m-%d", os.time() - (player.AccountAge * 86400))
+    local splitDates = string.split(date, "-")
+    info2.Text = string.gsub(info2.Text, "Loading...", splitDates[2] .. "/" .. splitDates[3] .. "/" .. splitDates[1])
 end
 
 IYMouse.KeyDown:Connect(function(Key)
@@ -3962,7 +3986,7 @@ function sendChatWebhook(player, message)
 				Url = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" .. id .. "&size=420x420&format=Png&isCircular=false",
 				Method = "GET"
 			}).Body)["data"]
-			avatar = d and d[1].state == "Completed" and d[1].imageUrl or "https://files.catbox.moe/i968v2.jpg"
+			avatar = d and d[1].state == "Completed" and d[1].imageUrl or "https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/assets/plain.png"
 			avatarcache[id] = avatar
 		end
 		local log = HttpService:JSONEncode({
@@ -4317,6 +4341,16 @@ end
 
 local canvasPos = Vector2.new(0,0)
 local topCommand = nil
+local function updateCommandCanvasSize(frame)
+	local scale = (Scale and Scale.Scale) or 1
+	if scale <= 0 then scale = 1 end
+	local contentY = cmdListLayout.AbsoluteContentSize.Y
+	local unscaledY = math.ceil(contentY / scale)
+	frame.CanvasSize = UDim2.new(0, 0, 0, math.max(0, unscaledY))
+end
+cmdListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	updateCommandCanvasSize(CMDsF)
+end)
 IndexContents = function(str,bool,cmdbar,Ianim)
 	CMDsF.CanvasPosition = Vector2.new(0,0)
 	local SizeY = 0
@@ -4350,7 +4384,7 @@ IndexContents = function(str,bool,cmdbar,Ianim)
 			end
 		end
 	end
-	frame.CanvasSize = UDim2.new(0,0,0,cmdListLayout.AbsoluteContentSize.Y)
+	updateCommandCanvasSize(frame)
 	if not Ianim then
 		if indexnum == 0 or string.find(str, " ") then
 			if not cmdbar then
@@ -4449,31 +4483,34 @@ end
 
 CMDs = {}
 CMDs[#CMDs + 1] = {NAME = 'discord / support / help', DESC = 'Limited Yield info'}
-CMDs[#CMDs + 1] = {NAME = 'guiscale [number]', DESC = 'Changes the size of the gui. [number] accepts decimals and whole numbers. Min is 0.4 and Max is 2'}
+CMDs[#CMDs + 1] = {NAME = 'guiscale [number]', DESC = 'Changes the size of the GUI. [number] accepts decimals and whole numbers. Min is 0.4 and Max is 2'}
 CMDs[#CMDs + 1] = {NAME = 'console', DESC = 'Opens the Roblox console'}
 CMDs[#CMDs + 1] = {NAME = 'oldconsole', DESC = 'Loads an old-themed Roblox console'}
 CMDs[#CMDs + 1] = {NAME = 'explorer / dex', DESC = 'Opens Dex++ by Chillz'}
-CMDs[#CMDs + 1] = {NAME = 'moondex / mdex', DESC = 'Opens DEX by Moon'}
+CMDs[#CMDs + 1] = {NAME = 'moondex / mdex', DESC = 'Opens Dex by Moon'}
 CMDs[#CMDs + 1] = {NAME = 'remotespy / rspy', DESC = 'Opens Cobalt to intercept incoming and outgoing network traffic'}
 CMDs[#CMDs + 1] = {NAME = 'simplespy / sspy', DESC = 'Opens Simple Spy V3 to intercept remote calls from the client to the server'}
 CMDs[#CMDs + 1] = {NAME = 'audiologger / alogger', DESC = 'Opens Edges audio logger'}
+CMDs[#CMDs + 1] = {NAME = 'animationlogger / animlogger', DESC = 'Opens luarsky animation logger'}
 CMDs[#CMDs + 1] = {NAME = 'serverinfo / info', DESC = 'Gives you info about the server'}
 CMDs[#CMDs + 1] = {NAME = 'jobid', DESC = 'Copies the games JobId to your clipboard'}
 CMDs[#CMDs + 1] = {NAME = 'notifyjobid', DESC = 'Notifies you the games JobId'}
-CMDs[#CMDs + 1] = {NAME = 'rejoin / rj', DESC = 'Makes you rejoin the game'}
+CMDs[#CMDs + 1] = {NAME = 'joinjobid [jobid]', DESC = 'Joins a server using its JobId'}
+CMDs[#CMDs + 1] = {NAME = 'rejoin / rj [reposition]', DESC = 'Makes you rejoin the game'}
+CMDs[#CMDs + 1] = {NAME = 'inviteprompt [player]', DESC = 'Prompts the user of your choice that they had invited you. Requires a rejoin to function.'}
 CMDs[#CMDs + 1] = {NAME = 'autorejoin / autorj', DESC = 'Automatically rejoins the server if you get kicked/disconnected'}
 CMDs[#CMDs + 1] = {NAME = 'serverhop / shop', DESC = 'Teleports you to a different server'}
 CMDs[#CMDs + 1] = {NAME = 'gameteleport / gametp [place ID]', DESC = 'Joins a game by ID'}
-CMDs[#CMDs + 1] = {NAME = 'antiidle / antiafk', DESC = 'Prevents the game from kicking you for being idle/afk'}
-CMDs[#CMDs + 1] = {NAME = 'datalimit [num]', DESC = 'Set outgoing KBPS limit'}
-CMDs[#CMDs + 1] = {NAME = 'replicationlag / backtrack [num]', DESC = 'Set IncomingReplicationLag'}
-CMDs[#CMDs + 1] = {NAME = 'creatorid / creator', DESC = 'Notifies you the creators ID'}
-CMDs[#CMDs + 1] = {NAME = 'copycreatorid / copycreator', DESC = 'Copies the creators ID to your clipboard'}
-CMDs[#CMDs + 1] = {NAME = 'setcreatorid / setcreator', DESC = 'Sets your userid to the creators ID'}
+CMDs[#CMDs + 1] = {NAME = 'antiidle / antiafk', DESC = 'Prevents the game from kicking you for being idle/AFK'}
+CMDs[#CMDs + 1] = {NAME = 'datalimit [num]', DESC = 'Sets outgoing KBPS limit'}
+CMDs[#CMDs + 1] = {NAME = 'replicationlag / backtrack [num]', DESC = 'Sets IncomingReplicationLag'}
+CMDs[#CMDs + 1] = {NAME = 'creatorid / creator', DESC = 'Notifies you the creators UserId'}
+CMDs[#CMDs + 1] = {NAME = 'copycreatorid / copycreator', DESC = 'Copies the creators UserId to your clipboard'}
+CMDs[#CMDs + 1] = {NAME = 'setcreatorid / setcreator', DESC = 'Sets your UserId to the creators UserId'}
 CMDs[#CMDs + 1] = {NAME = 'noprompts', DESC = 'Prevents the game from showing you purchase/premium prompts'}
 CMDs[#CMDs + 1] = {NAME = 'showprompts', DESC = 'Allows the game to show purchase/premium prompts again'}
-CMDs[#CMDs + 1] = {NAME = 'enable [inventory/playerlist/chat/reset/emotes/all]', DESC = 'Toggles visibility of coregui items'}
-CMDs[#CMDs + 1] = {NAME = 'disable [inventory/playerlist/chat/reset/emotes/all]', DESC = 'Toggles visibility of coregui items'}
+CMDs[#CMDs + 1] = {NAME = 'enable [inventory/playerlist/chat/reset/emotes/all]', DESC = 'Toggles visibility of CoreGui items'}
+CMDs[#CMDs + 1] = {NAME = 'disable [inventory/playerlist/chat/reset/emotes/all]', DESC = 'Toggles visibility of CoreGui items'}
 CMDs[#CMDs + 1] = {NAME = 'showguis', DESC = 'Shows any invisible GUIs'}
 CMDs[#CMDs + 1] = {NAME = 'unshowguis', DESC = 'Undoes showguis'}
 CMDs[#CMDs + 1] = {NAME = 'hideguis', DESC = 'Hides any GUIs in PlayerGui'}
@@ -4483,53 +4520,59 @@ CMDs[#CMDs + 1] = {NAME = 'unguidelete / noguidelete', DESC = 'Disables guidelet
 CMDs[#CMDs + 1] = {NAME = 'hideiy', DESC = 'Hides the main LY GUI'}
 CMDs[#CMDs + 1] = {NAME = 'showiy / unhideiy', DESC = 'Shows LY again'}
 CMDs[#CMDs + 1] = {NAME = 'keepiy', DESC = 'Auto execute LY when you teleport through servers'}
-CMDs[#CMDs + 1] = {NAME = 'unkeepiy', DESC = 'Disable keepiy'}
+CMDs[#CMDs + 1] = {NAME = 'unkeepiy', DESC = 'Disables keepiy'}
 CMDs[#CMDs + 1] = {NAME = 'togglekeepiy', DESC = 'Toggles keepiy'}
 CMDs[#CMDs + 1] = {NAME = 'removeads / adblock', DESC = 'Automatically removes ad billboards'}
-CMDs[#CMDs + 1] = {NAME = 'savegame / saveplace', DESC = 'Uses saveinstance to save the game'}
+CMDs[#CMDs + 1] = {NAME = 'savegame / saveplace', DESC = 'Saves the game you are in to a file'}
 CMDs[#CMDs + 1] = {NAME = 'clearerror', DESC = 'Clears the annoying box and blur when a game kicks you'}
 CMDs[#CMDs + 1] = {NAME = 'antigameplaypaused', DESC = 'Clears the annoying box shown when a game is loading assets due to network lag'}
 CMDs[#CMDs + 1] = {NAME = 'unantigameplaypaused', DESC = 'Disables antigameplaypaused'}
-CMDs[#CMDs + 1] = {NAME = 'clientantikick / antikick (CLIENT)', DESC = 'Prevents localscripts from kicking you'}
-CMDs[#CMDs + 1] = {NAME = 'clientantiteleport / antiteleport (CLIENT)', DESC = 'Prevents localscripts from teleporting you'}
-CMDs[#CMDs + 1] = {NAME = 'allowrejoin / allowrj [true/false] (CLIENT)', DESC = 'Changes if antiteleport allows you to rejoin or not'}
+CMDs[#CMDs + 1] = {NAME = 'clientantikick / antikick (CLIENT)', DESC = 'Prevents LocalScripts from kicking you'}
+CMDs[#CMDs + 1] = {NAME = 'clientantiteleport / antiteleport (CLIENT)', DESC = 'Prevents LocalScripts from teleporting you'}
+CMDs[#CMDs + 1] = {NAME = 'allowrejoin / allowrj (CLIENT)', DESC = 'Toggles if antiteleport allows you to rejoin or not'}
 CMDs[#CMDs + 1] = {NAME = 'cancelteleport / canceltp', DESC = 'Cancels teleports in progress'}
 CMDs[#CMDs + 1] = {NAME = 'volume / vol [0-10]', DESC = 'Adjusts your game volume on a scale of 0 to 10'}
-CMDs[#CMDs + 1] = {NAME = 'antilag / boostfps / lowgraphics', DESC = 'Lowers game quality to boost FPS'}
+CMDs[#CMDs + 1] = {NAME = 'antilag / boostfps / lowgraphics', DESC = 'Lowers game quality in an attempt to boost FPS'}
+CMDs[#CMDs + 1] = {NAME = 'unantilag / unboostfps / highgraphics', DESC = '(Partially) disables antilag'}
+CMDs[#CMDs + 1] = {NAME = 'setfpscap / fpscap [num]', DESC = 'Sets FPS cap'}
+CMDs[#CMDs + 1] = {NAME = 'removefpscap', DESC = 'Sets FPS cap to 1000'}
 CMDs[#CMDs + 1] = {NAME = 'record / rec', DESC = 'Starts Roblox recorder'}
 CMDs[#CMDs + 1] = {NAME = 'screenshot / scrnshot', DESC = 'Takes a screenshot'}
 CMDs[#CMDs + 1] = {NAME = 'togglefullscreen / togglefs', DESC = 'Toggles fullscreen'}
 CMDs[#CMDs + 1] = {NAME = 'notify [text]', DESC = 'Sends you a notification with the provided text'}
 CMDs[#CMDs + 1] = {NAME = 'lastcommand / lastcmd', DESC = 'Executes the previous command used'}
 CMDs[#CMDs + 1] = {NAME = 'notifyping / ping', DESC = 'Notify yourself your ping'}
-CMDs[#CMDs + 1] = {NAME = 'norender', DESC = 'Disable 3d Rendering to decrease the amount of CPU the client uses'}
-CMDs[#CMDs + 1] = {NAME = 'render', DESC = 'Enable 3d Rendering'}
-CMDs[#CMDs + 1] = {NAME = 'use2022materials / 2022materials', DESC = 'Enables 2022 material textures'}
-CMDs[#CMDs + 1] = {NAME = 'unuse2022materials / un2022materials', DESC = 'Disables 2022 material textures'}
+CMDs[#CMDs + 1] = {NAME = 'norender', DESC = 'Disables 3D Rendering to decrease the amount of CPU the client uses'}
+CMDs[#CMDs + 1] = {NAME = 'render', DESC = 'Enables 3D Rendering'}
+CMDs[#CMDs + 1] = {NAME = '2022materials / use2022materials', DESC = 'Enables 2022 material textures'}
+CMDs[#CMDs + 1] = {NAME = 'un2022materials / unuse2022materials', DESC = 'Disables 2022 material textures'}
 CMDs[#CMDs + 1] = {NAME = 'alignmentkeys', DESC = 'Enables the left and right alignment keys (comma and period)'}
 CMDs[#CMDs + 1] = {NAME = 'unalignmentkeys / noalignmentkeys', DESC = 'Disables the alignment keys'}
 CMDs[#CMDs + 1] = {NAME = 'ctrllock', DESC = 'Binds Shiftlock to LeftControl'}
 CMDs[#CMDs + 1] = {NAME = 'unctrllock', DESC = 'Re-binds Shiftlock to LeftShift'}
-CMDs[#CMDs + 1] = {NAME = 'exit', DESC = 'Kills roblox process'}
+CMDs[#CMDs + 1] = {NAME = 'exit / shutdown / leave', DESC = 'Exits the game'}
 CMDs[#CMDs + 1] = {NAME = 'removecmd / deletecmd', DESC = 'Removes a command until the script is reloaded'}
 CMDs[#CMDs + 1] = {NAME = 'breakloops / break (cmd loops)', DESC = 'Stops any cmd loops (;100^1^cmd)'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'noclip', DESC = 'Go through objects'}
 CMDs[#CMDs + 1] = {NAME = 'unnoclip / clip', DESC = 'Disables noclip'}
+CMDs[#CMDs + 1] = {NAME = 'togglenoclip', DESC = 'Toggles noclip'}
 CMDs[#CMDs + 1] = {NAME = 'fly [speed]', DESC = 'Makes you fly'}
 CMDs[#CMDs + 1] = {NAME = 'unfly', DESC = 'Disables fly'}
+CMDs[#CMDs + 1] = {NAME = 'togglefly', DESC = 'Toggles fly'}
 CMDs[#CMDs + 1] = {NAME = 'flyspeed [num]', DESC = 'Set fly speed (default is 20)'}
 CMDs[#CMDs + 1] = {NAME = 'vehiclefly / vfly [speed]', DESC = 'Makes you fly in a vehicle'}
 CMDs[#CMDs + 1] = {NAME = 'unvehiclefly / unvfly', DESC = 'Disables vehicle fly'}
-CMDs[#CMDs + 1] = {NAME = 'vehicleflyspeed  / vflyspeed [num]', DESC = 'Set vehicle fly speed'}
+CMDs[#CMDs + 1] = {NAME = 'vehicleflyspeed / vflyspeed [num]', DESC = 'Set vehicle fly speed'}
 CMDs[#CMDs + 1] = {NAME = 'cframefly / cfly [speed]', DESC = 'Makes you fly, bypassing some anti cheats (works on mobile)'}
 CMDs[#CMDs + 1] = {NAME = 'uncframefly / uncfly', DESC = 'Disables cfly'}
-CMDs[#CMDs + 1] = {NAME = 'cframeflyspeed  / cflyspeed [num]', DESC = 'Sets cfly speed'}
+CMDs[#CMDs + 1] = {NAME = 'cframeflyspeed / cflyspeed [num]', DESC = 'Sets cfly speed'}
 CMDs[#CMDs + 1] = {NAME = 'qefly [true / false]', DESC = 'Enables or disables the Q and E hotkeys for fly'}
 CMDs[#CMDs + 1] = {NAME = 'vehiclenoclip / vnoclip', DESC = 'Turns off vehicle collision'}
 CMDs[#CMDs + 1] = {NAME = 'vehicleclip / vclip / unvnoclip', DESC = 'Enables vehicle collision'}
-CMDs[#CMDs + 1] = {NAME = 'float /  platform', DESC = 'Spawns a platform beneath you causing you to float'}
+CMDs[#CMDs + 1] = {NAME = 'float / platform', DESC = 'Spawns a platform beneath you causing you to float'}
 CMDs[#CMDs + 1] = {NAME = 'unfloat / noplatform', DESC = 'Removes the platform'}
+CMDs[#CMDs + 1] = {NAME = 'togglefloat', DESC = 'Toggles float'}
 CMDs[#CMDs + 1] = {NAME = 'swim', DESC = 'Allows you to swim in the air'}
 CMDs[#CMDs + 1] = {NAME = 'unswim / noswim', DESC = 'Stops you from swimming everywhere'}
 CMDs[#CMDs + 1] = {NAME = 'toggleswim', DESC = 'Toggles swimming'}
@@ -4546,7 +4589,7 @@ CMDs[#CMDs + 1] = {NAME = 'deletewaypoint / dwp [name]', DESC = 'Deletes a waypo
 CMDs[#CMDs + 1] = {NAME = 'clearwaypoints / cwp', DESC = 'Clears all waypoints'}
 CMDs[#CMDs + 1] = {NAME = 'cleargamewaypoints / cgamewp', DESC = 'Clears all waypoints for the game you are in'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
-CMDs[#CMDs + 1] = {NAME = 'goto [player]', DESC = 'Go to a player'}
+CMDs[#CMDs + 1] = {NAME = 'goto [player] [request stream]', DESC = 'Go to a player'}
 CMDs[#CMDs + 1] = {NAME = 'tweengoto / tgoto [player]', DESC = 'Tween to a player (bypasses some anti cheats)'}
 CMDs[#CMDs + 1] = {NAME = 'tweenspeed / tspeed [num]', DESC = 'Sets how fast all tween commands go (default is 1)'}
 CMDs[#CMDs + 1] = {NAME = 'vehiclegoto / vgoto [player]', DESC = 'Go to a player while in a vehicle'}
@@ -4566,7 +4609,7 @@ CMDs[#CMDs + 1] = {NAME = 'tpposition / tppos [X Y Z]', DESC = 'Teleports you to
 CMDs[#CMDs + 1] = {NAME = 'tweentpposition / ttppos [X Y Z]', DESC = 'Tween to coordinates (bypasses some anti cheats)'}
 CMDs[#CMDs + 1] = {NAME = 'offset [X Y Z]', DESC = 'Offsets you by certain coordinates'}
 CMDs[#CMDs + 1] = {NAME = 'tweenoffset / toffset [X Y Z]', DESC = 'Tween offset (bypasses some anti cheats)'}
-CMDs[#CMDs + 1] = {NAME = 'thru [num]', DESC = 'Teleports you [num] studs ahead of where your character is facing'}
+CMDs[#CMDs + 1] = {NAME = 'thru [num] [mode]', DESC = 'Teleports you [num] studs ahead of where your character is facing'}
 CMDs[#CMDs + 1] = {NAME = 'notifyposition / notifypos [player]', DESC = 'Notifies you the coordinates of a character'}
 CMDs[#CMDs + 1] = {NAME = 'copyposition / copypos [player]', DESC = 'Copies the coordinates of a character to your clipboard'}
 CMDs[#CMDs + 1] = {NAME = 'walktoposition / walktopos [X Y Z]', DESC = 'Makes you walk to a coordinate'}
@@ -4576,24 +4619,29 @@ CMDs[#CMDs + 1] = {NAME = 'flashback / diedtp', DESC = 'Teleports you to where y
 CMDs[#CMDs + 1] = {NAME = 'walltp', DESC = 'Teleports you above/over any wall you run into'}
 CMDs[#CMDs + 1] = {NAME = 'nowalltp / unwalltp', DESC = 'Disables walltp'}
 CMDs[#CMDs + 1] = {NAME = 'teleporttool / tptool', DESC = 'Gives you a teleport tool'}
+CMDs[#CMDs + 1] = {NAME = 'tweentptool / tweenteleporttool', DESC = 'Gives you a tween teleport tool'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'logs', DESC = 'Opens the logs GUI'}
 CMDs[#CMDs + 1] = {NAME = 'chatlogs / clogs', DESC = 'Log what people say or whisper'}
 CMDs[#CMDs + 1] = {NAME = 'joinlogs / jlogs', DESC = 'Log when people join'}
-CMDs[#CMDs + 1] = {NAME = 'chatlogswebhook / logswebhook [url]', DESC = 'Set a discord webhook for chatlogs to go to (provide no url to disable this)'}
+CMDs[#CMDs + 1] = {NAME = 'savelogs', DESC = 'Saves all logs/text in console'}
+CMDs[#CMDs + 1] = {NAME = 'chatlogswebhook / logswebhook [url]', DESC = 'Set a Discord webhook for chatlogs to go to (provide no URL to disable this)'}
 CMDs[#CMDs + 1] = {NAME = 'chat / say [text]', DESC = 'Makes you chat a string (possible mute bypass)'}
+CMDs[#CMDs + 1] = {NAME = 'parrot', DESC = 'Copy and chat what anyone says'}
+CMDs[#CMDs + 1] = {NAME = 'unparrot', DESC = 'Undoes parrot'}
+CMDs[#CMDs + 1] = {NAME = 'vsay [text]', DESC = 'Say anything uncensored (CLIENT)'}
 CMDs[#CMDs + 1] = {NAME = 'spam [text]', DESC = 'Makes you spam the chat'}
-CMDs[#CMDs + 1] = {NAME = 'unspam', DESC = 'Turns off spam'}
+CMDs[#CMDs + 1] = {NAME = 'unspam / nospam', DESC = 'Turns off spam'}
 CMDs[#CMDs + 1] = {NAME = 'whisper / pm [player] [text]', DESC = 'Makes you whisper a string to someone (possible mute bypass)'}
 CMDs[#CMDs + 1] = {NAME = 'pmspam [player] [text]', DESC = 'Makes you spam a players whispers'}
-CMDs[#CMDs + 1] = {NAME = 'unpmspam [player]', DESC = 'Turns off pm spam'}
+CMDs[#CMDs + 1] = {NAME = 'unpmspam / nopmspam [player]', DESC = 'Turns off pm spam'}
 CMDs[#CMDs + 1] = {NAME = 'spamspeed [num]', DESC = 'How quickly you spam (default is 1)'}
 CMDs[#CMDs + 1] = {NAME = 'bubblechat (CLIENT)', DESC = 'Enables bubble chat for your client'}
 CMDs[#CMDs + 1] = {NAME = 'unbubblechat / nobubblechat', DESC = 'Disables the bubblechat command'}
 CMDs[#CMDs + 1] = {NAME = 'chatwindow', DESC = 'Enables the chat window for your client'}
 CMDs[#CMDs + 1] = {NAME = 'unchatwindow / nochatwindow', DESC = 'Disables the chat window for your client'}
 CMDs[#CMDs + 1] = {NAME = 'darkchat', DESC = 'Makes the chat window dark for your client'}
-CMDs[#CMDs + 1] = {NAME = 'listento [player]', DESC = 'Listens to the area around a player. Can also eavesdrop with vc'}
+CMDs[#CMDs + 1] = {NAME = 'listento [player]', DESC = 'Listens to the area around a player. Can also eavesdrop with voice chat'}
 CMDs[#CMDs + 1] = {NAME = 'unlistento', DESC = 'Disables listento'}
 CMDs[#CMDs + 1] = {NAME = 'muteallvoices / muteallvcs', DESC = 'Mutes voice chat for all players'}
 CMDs[#CMDs + 1] = {NAME = 'unmuteallvoices / unmuteallvcs', DESC = 'Unmutes voice chat for all players'}
@@ -4602,11 +4650,11 @@ CMDs[#CMDs + 1] = {NAME = 'unmutevc [player]', DESC = 'Unmutes the voice chat of
 CMDs[#CMDs + 1] = {NAME = 'phonebook / call', DESC = 'Prompts the Roblox phonebook UI to let you call your friends. Needs voice chat enabled'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'esp', DESC = 'View all players and their status'}
-CMDs[#CMDs + 1] = {NAME = 'espteam', DESC = 'ESP but teammates are green and bad guys are red'}
+CMDs[#CMDs + 1] = {NAME = 'espteam', DESC = 'ESP but teammates are green and enemies are red'}
 CMDs[#CMDs + 1] = {NAME = 'noesp / unesp / unespteam', DESC = 'Removes ESP'}
 CMDs[#CMDs + 1] = {NAME = 'esptransparency [number]', DESC = 'Changes the transparency of ESP related commands'}
 CMDs[#CMDs + 1] = {NAME = 'partesp [part name]', DESC = 'Highlights a part'}
-CMDs[#CMDs + 1] = {NAME = 'unpartesp / nopartesp [part name]', DESC = 'removes partesp'}
+CMDs[#CMDs + 1] = {NAME = 'unpartesp / nopartesp [part name]', DESC = 'Removes partesp'}
 CMDs[#CMDs + 1] = {NAME = 'chams', DESC = 'ESP but without text in the way'}
 CMDs[#CMDs + 1] = {NAME = 'nochams / unchams', DESC = 'Removes chams'}
 CMDs[#CMDs + 1] = {NAME = 'locate [player]', DESC = 'View a single player and their status'}
@@ -4617,16 +4665,16 @@ CMDs[#CMDs + 1] = {NAME = 'loopxray', DESC = 'Makes all parts in workspace trans
 CMDs[#CMDs + 1] = {NAME = 'unloopxray', DESC = 'Unloops xray'}
 CMDs[#CMDs + 1] = {NAME = 'togglexray', DESC = 'Toggles xray'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
-CMDs[#CMDs + 1] = {NAME = 'spectate / view [player]', DESC = 'View a player'}
+CMDs[#CMDs + 1] = {NAME = 'view / spectate [player]', DESC = 'View a player'}
 CMDs[#CMDs + 1] = {NAME = 'viewpart / viewp [part name]', DESC = 'View a part'}
-CMDs[#CMDs + 1] = {NAME = 'unspectate / unview', DESC = 'Stops viewing player'}
-CMDs[#CMDs + 1] = {NAME = 'freecam / fc', DESC = 'Allows you to freely move camera around the game'}
+CMDs[#CMDs + 1] = {NAME = 'unview / unspectate', DESC = 'Stops viewing player/part'}
+CMDs[#CMDs + 1] = {NAME = 'freecam / fcam / fc', DESC = 'Allows you to freely move camera around the game'}
 CMDs[#CMDs + 1] = {NAME = 'freecampos / fcpos [X Y Z]', DESC = 'Moves / opens freecam in a certain position'}
 CMDs[#CMDs + 1] = {NAME = 'freecamwaypoint / fcwp [name]', DESC = 'Moves / opens freecam to a waypoint'}
 CMDs[#CMDs + 1] = {NAME = 'freecamgoto / fcgoto / fctp [player]', DESC = 'Moves / opens freecam to a player'}
 CMDs[#CMDs + 1] = {NAME = 'unfreecam / unfc', DESC = 'Disables freecam'}
 CMDs[#CMDs + 1] = {NAME = 'freecamspeed / fcspeed [num]', DESC = 'Adjusts freecam speed (default is 1)'}
-CMDs[#CMDs + 1] = {NAME = 'notifyfreecamposition / notifyfcpos', DESC = 'Noitifies you your freecam coordinates'}
+CMDs[#CMDs + 1] = {NAME = 'notifyfreecamposition / notifyfcpos', DESC = 'Notifies you your freecam coordinates'}
 CMDs[#CMDs + 1] = {NAME = 'copyfreecamposition / copyfcpos', DESC = 'Copies your freecam coordinates to your clipboard'}
 CMDs[#CMDs + 1] = {NAME = 'gotocamera / gotocam', DESC = 'Teleports you to the location of your camera'}
 CMDs[#CMDs + 1] = {NAME = 'tweengotocam / tgotocam', DESC = 'Tweens you to the location of your camera'}
@@ -4634,8 +4682,8 @@ CMDs[#CMDs + 1] = {NAME = 'firstp', DESC = 'Forces camera to go into first perso
 CMDs[#CMDs + 1] = {NAME = 'thirdp / thirdperson', DESC = 'Custom over-the-shoulder 3rd person camera. Shift + C to toggle'}
 CMDs[#CMDs + 1] = {NAME = 'unthirdp / unthirdperson', DESC = 'Unloads the custom 3rd person camera'}
 CMDs[#CMDs + 1] = {NAME = 'noclipcam / nccam', DESC = 'Allows camera to go through objects like walls'}
-CMDs[#CMDs + 1] = {NAME = 'maxzoom [num]', DESC = 'Maximum camera zoom'}
-CMDs[#CMDs + 1] = {NAME = 'minzoom [num]', DESC = 'Minimum camera zoom'}
+CMDs[#CMDs + 1] = {NAME = 'maxzoom [num]', DESC = 'Sets maximum camera zoom'}
+CMDs[#CMDs + 1] = {NAME = 'minzoom [num]', DESC = 'Sets minimum camera zoom'}
 CMDs[#CMDs + 1] = {NAME = 'camdistance [num]', DESC = 'Changes camera distance from your player'}
 CMDs[#CMDs + 1] = {NAME = 'fov [num]', DESC = 'Adjusts field of view (default is 70)'}
 CMDs[#CMDs + 1] = {NAME = 'fixcam / restorecam', DESC = 'Fixes camera'}
@@ -4668,9 +4716,11 @@ CMDs[#CMDs + 1] = {NAME = 'noproximitypromptlimits / nopplimits', DESC = 'Sets a
 CMDs[#CMDs + 1] = {NAME = 'fireproximityprompts / firepp [name]', DESC = 'Uses all proximity prompts in a game or uses the optional name'}
 CMDs[#CMDs + 1] = {NAME = 'instantproximityprompts / instantpp', DESC = 'Disable the cooldown for proximity prompts'}
 CMDs[#CMDs + 1] = {NAME = 'uninstantproximityprompts / uninstantpp', DESC = 'Undo the cooldown removal'}
+CMDs[#CMDs + 1] = {NAME = 'disableproximityprompts / disablepp', DESC = 'Disables all proximity prompts'}
+CMDs[#CMDs + 1] = {NAME = 'enableproximityprompts / enablepp', DESC = 'Undoes disableproximityprompts'}
 CMDs[#CMDs + 1] = {NAME = 'tpunanchored / tpua [player]', DESC = 'Teleports unanchored parts to a player'}
-CMDs[#CMDs + 1] = {NAME = 'animsunanchored / freezeua', DESC = 'Freezes unanchored parts'}
-CMDs[#CMDs + 1] = {NAME = 'thawunanchored / thawua / unfreezeua', DESC = 'Thaws unanchored parts'}
+CMDs[#CMDs + 1] = {NAME = 'freezeunanchored / freezeua', DESC = 'Freezes unanchored parts'}
+CMDs[#CMDs + 1] = {NAME = 'thawunanchored / thawua / unfreezeua', DESC = 'Unfreezes unanchored parts'}
 CMDs[#CMDs + 1] = {NAME = 'removeterrain / rterrain / noterrain', DESC = 'Removes all terrain'}
 CMDs[#CMDs + 1] = {NAME = 'clearnilinstances / nonilinstances / cni', DESC = 'Removes nil instances'}
 CMDs[#CMDs + 1] = {NAME = 'destroyheight / dh [num]', DESC = 'Sets FallenPartsDestroyHeight'}
@@ -4679,18 +4729,24 @@ CMDs[#CMDs + 1] = {NAME = 'antivoid', DESC = 'Prevents you from falling into the
 CMDs[#CMDs + 1] = {NAME = 'unantivoid / noantivoid', DESC = 'Disables antivoid'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'fullbright / fb (CLIENT)', DESC = 'Makes the map brighter / more visible'}
+CMDs[#CMDs + 1] = {NAME = 'unfullbright / unfb (CLIENT)', DESC = 'Undoes fullbright'}
 CMDs[#CMDs + 1] = {NAME = 'loopfullbright / loopfb (CLIENT)', DESC = 'Makes the map brighter / more visible but looped'}
-CMDs[#CMDs + 1] = {NAME = 'unloopfullbright / unloopfb', DESC = 'Unloops fullbright'}
+CMDs[#CMDs + 1] = {NAME = 'unloopfullbright / unloopfb', DESC = 'Unloops and undoes fullbright'}
 CMDs[#CMDs + 1] = {NAME = 'ambient [num] [num] [num] (CLIENT)', DESC = 'Changes ambient'}
+CMDs[#CMDs + 1] = {NAME = 'unambient (CLIENT)', DESC = 'Undoes ambient'}
 CMDs[#CMDs + 1] = {NAME = 'day (CLIENT)', DESC = 'Changes the time to day for the client'}
 CMDs[#CMDs + 1] = {NAME = 'night (CLIENT)', DESC = 'Changes the time to night for the client'}
+CMDs[#CMDs + 1] = {NAME = 'time [num] (CLIENT)', DESC = 'Sets the time of day to (num) for the client'}
 CMDs[#CMDs + 1] = {NAME = 'nofog (CLIENT)', DESC = 'Removes fog'}
 CMDs[#CMDs + 1] = {NAME = 'brightness [num] (CLIENT)', DESC = 'Changes the brightness lighting property'}
+CMDs[#CMDs + 1] = {NAME = 'dncycle [step] [delay] (CLIENT)', DESC = 'Starts day and night cycle'}
+CMDs[#CMDs + 1] = {NAME = 'undncycle (CLIENT)', DESC = 'Stops day and night cycle'}
 CMDs[#CMDs + 1] = {NAME = 'globalshadows / gshadows (CLIENT)', DESC = 'Enables global shadows'}
-CMDs[#CMDs + 1] = {NAME = 'noglobalshadows / nogshadows (CLIENT)', DESC = 'Disables global shadows'}
+CMDs[#CMDs + 1] = {NAME = 'unglobalshadows / ungshadows (CLIENT)', DESC = 'Disables global shadows'}
 CMDs[#CMDs + 1] = {NAME = 'restorelighting / rlighting', DESC = 'Restores Lighting properties'}
 CMDs[#CMDs + 1] = {NAME = 'light [radius] [brightness] (CLIENT)', DESC = 'Gives your player dynamic light'}
-CMDs[#CMDs + 1] = {NAME = 'nolight / unlight', DESC = 'Removes dynamic light from your player'}
+CMDs[#CMDs + 1] = {NAME = 'nolight / unlight [all] (CLIENT)', DESC = 'Removes dynamic lights from your character. If true, removes all PointLights'}
+CMDs[#CMDs + 1] = {NAME = 'deletelighting / dlighting', DESC = 'Deletes Lighting properties'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'inspect / examine [player]', DESC = 'Opens InspectMenu for a certain player'}
 CMDs[#CMDs + 1] = {NAME = 'age [player]', DESC = 'Tells you the age of a player'}
@@ -4704,6 +4760,7 @@ CMDs[#CMDs + 1] = {NAME = 'copygameid / gameid', DESC = 'Copies the current game
 CMDs[#CMDs + 1] = {NAME = 'copyuserid / copyid [player]', DESC = 'Copies a players user ID to your clipboard'}
 CMDs[#CMDs + 1] = {NAME = 'appearanceid / aid [player]', DESC = 'Notifies a players appearance ID'}
 CMDs[#CMDs + 1] = {NAME = 'copyappearanceid / caid [player]', DESC = 'Copies a players appearance ID to your clipboard'}
+CMDs[#CMDs + 1] = {NAME = 'agecheck [player]', DESC = 'Check if a player did age verification'}
 CMDs[#CMDs + 1] = {NAME = 'bang [player] [speed]', DESC = 'owo'}
 CMDs[#CMDs + 1] = {NAME = 'unbang', DESC = 'uwu'}
 CMDs[#CMDs + 1] = {NAME = 'jerk', DESC = 'Makes you jork it'}
@@ -4739,8 +4796,14 @@ CMDs[#CMDs + 1] = {NAME = 'antifling', DESC = 'Disables player collisions to pre
 CMDs[#CMDs + 1] = {NAME = 'unantifling', DESC = 'Disables antifling'}
 CMDs[#CMDs + 1] = {NAME = 'loopoof', DESC = 'Loops everyones character sounds (everyone can hear)'}
 CMDs[#CMDs + 1] = {NAME = 'unloopoof', DESC = 'Stops the oof chaos'}
-CMDs[#CMDs + 1] = {NAME = 'muteboombox [player]', DESC = 'Mutes someones boombox'}
-CMDs[#CMDs + 1] = {NAME = 'unmuteboombox [player]', DESC = 'Unmutes someones boombox'}
+CMDs[#CMDs + 1] = {NAME = 'muteboombox / mutebb [player]', DESC = 'Mutes someones boombox'}
+CMDs[#CMDs + 1] = {NAME = 'unmuteboombox / unmutebb [player]', DESC = 'Unmutes someones boombox'}
+CMDs[#CMDs + 1] = {NAME = 'killsounds', DESC = 'Destroys all sounds'}
+CMDs[#CMDs + 1] = {NAME = 'loopkillsounds', DESC = 'Destroys all sounds and future sounds'}
+CMDs[#CMDs + 1] = {NAME = 'unloopkillsounds', DESC = 'Disables loopkillsounds'}
+CMDs[#CMDs + 1] = {NAME = 'stopsounds', DESC = 'Stops all sounds'}
+CMDs[#CMDs + 1] = {NAME = 'pausesounds', DESC = 'Pauses all sounds'}
+CMDs[#CMDs + 1] = {NAME = 'playsounds', DESC = 'Plays all sounds'}
 CMDs[#CMDs + 1] = {NAME = 'hitboxes', DESC = 'Shows all rendered bounding boxes'}
 CMDs[#CMDs + 1] = {NAME = 'unhitboxes', DESC = 'Stops showing all rendered bounding boxes'}
 CMDs[#CMDs + 1] = {NAME = 'hitbox [player] [size] [transparency]', DESC = 'Expands the hitbox for players HumanoidRootPart (default is 1)'}
@@ -4767,30 +4830,35 @@ CMDs[#CMDs + 1] = {NAME = 'gravity / grav [num] (CLIENT)', DESC = 'Change your g
 CMDs[#CMDs + 1] = {NAME = 'sit', DESC = 'Makes your character sit'}
 CMDs[#CMDs + 1] = {NAME = 'lay / laydown', DESC = 'Makes your character lay down'}
 CMDs[#CMDs + 1] = {NAME = 'sitwalk', DESC = 'Makes your character sit while still being able to walk'}
+CMDs[#CMDs + 1] = {NAME = 'unsitwalk', DESC = 'Disables sitwalk'}
 CMDs[#CMDs + 1] = {NAME = 'nosit', DESC = 'Prevents your character from sitting'}
 CMDs[#CMDs + 1] = {NAME = 'unnosit', DESC = 'Disables nosit'}
 CMDs[#CMDs + 1] = {NAME = 'jump', DESC = 'Makes your character jump'}
-CMDs[#CMDs + 1] = {NAME = 'infinitejump / infjump', DESC = 'Allows you to jump before hitting the ground'}
-CMDs[#CMDs + 1] = {NAME = 'uninfinitejump / uninfjump', DESC = 'Disables infjump'}
-CMDs[#CMDs + 1] = {NAME = 'flyjump', DESC = 'Allows you to hold space to fly up'}
+CMDs[#CMDs + 1] = {NAME = 'infinitejump / infjump', DESC = 'Allows you to climb into the air by repeatedly pressing jump'}
+CMDs[#CMDs + 1] = {NAME = 'uninfinitejump / uninfjump', DESC = 'Disables infinitejump'}
+CMDs[#CMDs + 1] = {NAME = 'flyjump', DESC = 'Infinite jump that continuously flies upward just by holding the jump button'}
 CMDs[#CMDs + 1] = {NAME = 'unflyjump', DESC = 'Disables flyjump'}
 CMDs[#CMDs + 1] = {NAME = 'autojump / ajump', DESC = 'Automatically jumps when you run into an object'}
 CMDs[#CMDs + 1] = {NAME = 'unautojump / unajump', DESC = 'Disables autojump'}
 CMDs[#CMDs + 1] = {NAME = 'edgejump / ejump', DESC = 'Automatically jumps when you get to the edge of an object'}
 CMDs[#CMDs + 1] = {NAME = 'unedgejump / unejump', DESC = 'Disables edgejump'}
+CMDs[#CMDs + 1] = {NAME = 'bunnyhop / bhop', DESC = 'Causes you to keep jumping even without holding jump'}
+CMDs[#CMDs + 1] = {NAME = 'unbunnyhop / unbhop', DESC = 'Disables bunnyhop'}
 CMDs[#CMDs + 1] = {NAME = 'platformstand / stun', DESC = 'Enables PlatformStand'}
 CMDs[#CMDs + 1] = {NAME = 'unplatformstand / unstun', DESC = 'Disables PlatformStand'}
 CMDs[#CMDs + 1] = {NAME = 'norotate / noautorotate', DESC = 'Disables AutoRotate'}
 CMDs[#CMDs + 1] = {NAME = 'unnorotate / autorotate', DESC = 'Enables AutoRotate'}
 CMDs[#CMDs + 1] = {NAME = 'enablestate [StateType]', DESC = 'Enables a humanoid state type'}
 CMDs[#CMDs + 1] = {NAME = 'disablestate [StateType]', DESC = 'Disables a humanoid state type'}
-CMDs[#CMDs + 1] = {NAME = 'team [team name] (CLIENT)', DESC = 'Changes your team. Sometimes fools localscripts.'}
+CMDs[#CMDs + 1] = {NAME = 'team [team name] (CLIENT)', DESC = 'Changes your team. Sometimes fools LocalScripts.'}
 CMDs[#CMDs + 1] = {NAME = 'nobillboardgui / nobgui / noname', DESC = 'Removes billboard and surface GUIs from your players (i.e. name GUIs at cafes)'}
 CMDs[#CMDs + 1] = {NAME = 'loopnobgui / loopnoname', DESC = 'Loop removes billboard and surface GUIs from your players (i.e. name GUIs at cafes)'}
 CMDs[#CMDs + 1] = {NAME = 'unloopnobgui / unloopnoname', DESC = 'Disables loopnobgui'}
 CMDs[#CMDs + 1] = {NAME = 'noarms', DESC = 'Removes your arms'}
 CMDs[#CMDs + 1] = {NAME = 'nolegs', DESC = 'Removes your legs'}
 CMDs[#CMDs + 1] = {NAME = 'nolimbs', DESC = 'Removes your limbs'}
+CMDs[#CMDs + 1] = {NAME = 'nohead / headless (CLIENT)', DESC = 'Hides your head'}
+CMDs[#CMDs + 1] = {NAME = 'rehead / unheadless (CLIENT)', DESC = 'Shows your head'}
 CMDs[#CMDs + 1] = {NAME = 'naked (CLIENT)', DESC = 'Removes your clothing'}
 CMDs[#CMDs + 1] = {NAME = 'noface / removeface', DESC = 'Removes your face'}
 CMDs[#CMDs + 1] = {NAME = 'blockhead', DESC = 'Turns your head into a block'}
@@ -4799,15 +4867,15 @@ CMDs[#CMDs + 1] = {NAME = 'blocktool', DESC = 'Turns the currently selected tool
 CMDs[#CMDs + 1] = {NAME = 'creeper', DESC = 'Makes you look like a creeper'}
 CMDs[#CMDs + 1] = {NAME = 'drophats', DESC = 'Drops your hats'}
 CMDs[#CMDs + 1] = {NAME = 'nohats / deletehats / rhats', DESC = 'Deletes your hats'}
-CMDs[#CMDs + 1] = {NAME = 'hatspin / spinhats', DESC = 'Spins your characters accessories'}
+CMDs[#CMDs + 1] = {NAME = 'hatspin / spinhats [speed]', DESC = 'Spins your characters accessories'}
 CMDs[#CMDs + 1] = {NAME = 'unhatspin / unspinhats', DESC = 'Undoes spinhats'}
 CMDs[#CMDs + 1] = {NAME = 'clearhats / cleanhats', DESC = 'Clears hats in the workspace'}
 CMDs[#CMDs + 1] = {NAME = 'chardelete / cd [instance name]', DESC = 'Removes any part with a certain name from your character'}
 CMDs[#CMDs + 1] = {NAME = 'chardeleteclass / cdc [class name]', DESC = 'Removes any part with a certain classname from your character'}
 CMDs[#CMDs + 1] = {NAME = 'deletevelocity / dv / removeforces', DESC = 'Removes any velocity / force instances in your character'}
-CMDs[#CMDs + 1] = {NAME = 'weaken [num]', DESC = 'Makes your character less dense'}
+CMDs[#CMDs + 1] = {NAME = 'weaken [num]', DESC = 'Makes your character less dense via CustomPhysicalProperties'}
 CMDs[#CMDs + 1] = {NAME = 'unweaken', DESC = 'Sets your characters CustomPhysicalProperties to default'}
-CMDs[#CMDs + 1] = {NAME = 'strengthen [num]', DESC = 'Makes your character more dense (CustomPhysicalProperties)'}
+CMDs[#CMDs + 1] = {NAME = 'strengthen [num]', DESC = 'Makes your character more dense via CustomPhysicalProperties'}
 CMDs[#CMDs + 1] = {NAME = 'unstrengthen', DESC = 'Sets your characters CustomPhysicalProperties to default'}
 CMDs[#CMDs + 1] = {NAME = 'breakvelocity', DESC = 'Sets your characters velocity to 0'}
 CMDs[#CMDs + 1] = {NAME = 'spin [speed]', DESC = 'Spins your character'}
@@ -4820,28 +4888,33 @@ CMDs[#CMDs + 1] = {NAME = 'replaceroot', DESC = 'Replaces your characters Humano
 CMDs[#CMDs + 1] = {NAME = 'clearcharappearance / clearchar / clrchar', DESC = 'Removes all accessory, shirt, pants, charactermesh, and bodycolors'}
 CMDs[#CMDs + 1] = {NAME = 'tpwalk / teleportwalk [num]', DESC = 'Teleports you to your move direction'}
 CMDs[#CMDs + 1] = {NAME = 'untpwalk / unteleportwalk', DESC = 'Undoes tpwalk / teleportwalk'}
-CMDs[#CMDs + 1] = {NAME = 'trip', DESC = 'Makes your character fall over'}
+CMDs[#CMDs + 1] = {NAME = 'infpathtools', DESC = 'Makes your tools go in a infinity path'}
+CMDs[#CMDs + 1] = {NAME = 'uninfpathtools', DESC = 'Stops infpathtools command'}
+CMDs[#CMDs + 1] = {NAME = 'trip [num] [volatile]', DESC = 'Makes your character fall over (higher num = more velocity/force)'}
 CMDs[#CMDs + 1] = {NAME = 'wallwalk / walkonwalls', DESC = 'Walk on walls'}
 CMDs[#CMDs + 1] = {NAME = 'promptr6', DESC = 'Prompts the game to switch your rig type to R6'}
 CMDs[#CMDs + 1] = {NAME = 'promptr15', DESC = 'Prompts the game to switch your rig type to R15'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
-CMDs[#CMDs + 1] = {NAME = 'animation / anim [ID] [speed]', DESC = 'Makes your character perform an animation (must be an animation on the marketplace or by roblox/stickmasterluke to replicate)'}
-CMDs[#CMDs + 1] = {NAME = 'emote / em [ID] [speed]', DESC = 'Makes your character perform an emote (must be on the marketplace or by roblox/stickmasterluke to replicate)'}
+CMDs[#CMDs + 1] = {NAME = 'animation / anim [ID] [speed] [overlay]', DESC = 'Makes your character perform an animation (must be an animation on the marketplace or by Roblox/StickMasterLuke to replicate)'}
+CMDs[#CMDs + 1] = {NAME = 'emote / em [ID] [speed]', DESC = 'Makes your character perform an emote (must be on the marketplace or by Roblox/StickMasterLuke to replicate)'}
 CMDs[#CMDs + 1] = {NAME = 'dance', DESC = 'Makes you  d a n c e'}
 CMDs[#CMDs + 1] = {NAME = 'undance', DESC = 'Stops dance animations'}
+CMDs[#CMDs + 1] = {NAME = 'defemote [emote]', DESC = 'Plays default emote'}
 CMDs[#CMDs + 1] = {NAME = 'spasm', DESC = 'Makes you  c r a z y'}
 CMDs[#CMDs + 1] = {NAME = 'unspasm', DESC = 'Stops spasm'}
 CMDs[#CMDs + 1] = {NAME = 'headthrow', DESC = 'Simply makes you throw your head'}
+CMDs[#CMDs + 1] = {NAME = 'hug', DESC = 'Makes you hug'}
+CMDs[#CMDs + 1] = {NAME = 'unhug', DESC = 'Stops hugging'}
 CMDs[#CMDs + 1] = {NAME = 'noanim', DESC = 'Disables your animations'}
 CMDs[#CMDs + 1] = {NAME = 'reanim', DESC = 'Restores your animations'}
 CMDs[#CMDs + 1] = {NAME = 'animspeed [num]', DESC = 'Changes the speed of your current animation'}
 CMDs[#CMDs + 1] = {NAME = 'copyanimation / copyanim / copyemote [player]', DESC = 'Copies someone elses animation'}
-CMDs[#CMDs + 1] = {NAME = 'copyanimationid / copyanimid / copyemoteid [player]', DESC = 'Copies your animation id or someone elses to your clipboard'}
+CMDs[#CMDs + 1] = {NAME = 'copyanimationid / copyanimid / copyemoteid [player]', DESC = 'Copies your AnimationId or someone elses to your clipboard'}
 CMDs[#CMDs + 1] = {NAME = 'loopanimation / loopanim', DESC = 'Loops your current animation'}
 CMDs[#CMDs + 1] = {NAME = 'stopanimations / stopanims', DESC = 'Stops running animations'}
 CMDs[#CMDs + 1] = {NAME = 'refreshanimations / refreshanims', DESC = 'Refreshes animations'}
 CMDs[#CMDs + 1] = {NAME = 'allowcustomanim / allowcustomanimations', DESC = 'Lets you use custom animation packs instead'}
-CMDs[#CMDs + 1] = {NAME = 'unallowcustomanim / unallowcustomanimations', DESC = 'Doesn\'t let you use custom animation packs instead'}
+CMDs[#CMDs + 1] = {NAME = 'unallowcustomanim / unallowcustomanimations', DESC = 'Doesnt let you use custom animation packs instead'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'autoclick [click delay] [release delay]', DESC = 'Automatically clicks your mouse with a set delay'}
 CMDs[#CMDs + 1] = {NAME = 'unautoclick / noautoclick', DESC = 'Turns off autoclick'}
@@ -4852,6 +4925,9 @@ CMDs[#CMDs + 1] = {NAME = 'unhovername / nohovername', DESC = 'Turns off hoverna
 CMDs[#CMDs + 1] = {NAME = 'mousesensitivity / ms [0-10]', DESC = 'Sets your mouse sensitivity (affects first person and right click drag) (default is 1)'}
 CMDs[#CMDs + 1] = {NAME = 'clickdelete', DESC = 'Go to Settings > Keybinds > Add for click delete'}
 CMDs[#CMDs + 1] = {NAME = 'clickteleport', DESC = 'Go to Settings > Keybinds > Add for click teleport'}
+CMDs[#CMDs + 1] = {NAME = 'clickfor', DESC = 'Click a player to run (click type) (player)'}
+CMDs[#CMDs + 1] = {NAME = 'unclickfor', DESC = 'Disables clickfor'}
+CMDs[#CMDs + 1] = {NAME = 'clicktype [type]', DESC = 'Sets click type'}
 CMDs[#CMDs + 1] = {NAME = 'mouseteleport / mousetp', DESC = 'Teleports your character to your mouse. This is recommended as a keybind'}
 CMDs[#CMDs + 1] = {NAME = '', DESC = ''}
 CMDs[#CMDs + 1] = {NAME = 'tools', DESC = 'Copies tools from ReplicatedStorage and Lighting'}
@@ -4860,6 +4936,7 @@ CMDs[#CMDs + 1] = {NAME = 'deleteselectedtool / dst', DESC = 'Removes any curren
 CMDs[#CMDs + 1] = {NAME = 'grabtools', DESC = 'Automatically get tools that are dropped'}
 CMDs[#CMDs + 1] = {NAME = 'ungrabtools / nograbtools', DESC = 'Disables grabtools'}
 CMDs[#CMDs + 1] = {NAME = 'copytools [player] (CLIENT)', DESC = 'Copies a players tools'}
+CMDs[#CMDs + 1] = {NAME = 'viewbackpack / viewbp [player]', DESC = 'View the tools in a players backpack'}
 CMDs[#CMDs + 1] = {NAME = 'dupetools / clonetools [num]', DESC = 'Duplicates your inventory tools a set amount of times'}
 CMDs[#CMDs + 1] = {NAME = 'droptools', DESC = 'Drops your tools'}
 CMDs[#CMDs + 1] = {NAME = 'droppabletools', DESC = 'Makes your tools droppable'}
@@ -4972,14 +5049,17 @@ function respawn(plr)
 	if invisRunning then TurnVisible() end
     local char = plr.Character
     local hum = char:FindFirstChildWhichIsA("Humanoid")
-    if hum then hum:ChangeState(Enum.HumanoidStateType.Dead) end
-    char:ClearAllChildren()
-    local newChar = Instance.new("Model")
-    newChar.Parent = workspace
-    plr.Character = newChar
-    task.wait()
-    plr.Character = char
-    newChar:Destroy()
+	local archive = workspace.FallenPartsDestroyHeight
+	local camType = workspace.CurrentCamera.CameraType
+	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+	workspace.FallenPartsDestroyHeight = 0/0
+    getRoot(char).Position = Vector3.yAxis * archive
+	task.wait(plr:GetNetworkPing())
+	workspace.FallenPartsDestroyHeight = archive
+	repeat task.wait() until not char.Parent or not hum.Parent or (hum and hum.Health <= 0)
+	if hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+	end
 end
 
 local refreshCmd = false
@@ -5018,13 +5098,13 @@ function onDied()
 	end)
 end
 
-Clip = true
+isClipped = true
 spDelay = 0.1
 Players.LocalPlayer.CharacterAdded:Connect(function()
 	NOFLY()
-	Floating = false
+	floating = false
 
-	if not Clip then
+	if not isClipped then
 		execCmd('clip')
 	end
 
@@ -5043,12 +5123,12 @@ end)
 onDied()
 
 local booly = {
-    truthy = { ["true"] = true, ["t"] = true, ["1"] = true, yes = true, y = true, on = true, enable = true, enabled = true },
-    falsy = { ["false"] = true, ["f"] = true, ["0"] = true, no = true, n = true, off = true, disable = true, disabled = true }
+    truthy = { ["true"] = true, ["t"] = true, ["1"] = true, ["yes"] = true, ["y"] = true, ["on"] = true, ["enable"] = true, ["enabled"] = true },
+    falsy = { ["false"] = true, ["f"] = true, ["0"] = true, ["no"] = true, ["n"] = true, ["off"] = true, ["disable"] = true, ["disabled"] = true },
 }
 
 function parseBoolean(raw, default)
-    raw = tostring(raw)
+    raw = tostring(raw):lower()
     if booly.truthy[raw] then return true end
     if booly.falsy[raw] then return false end
     return default or false
@@ -5082,31 +5162,33 @@ local historyCount = 0
 local split=" "
 local lastBreakTime = 0
 function execCmd(cmdStr,speaker,store)
-	cmdStr = cmdStr:gsub("%s+$","")
+	cmdStr = cmdStr:gsub("%s+$", "")
 	task.spawn(function()
 		local rawCmdStr = cmdStr
-		cmdStr = string.gsub(cmdStr,"\\\\","%%BackSlash%%")
-		local commandsToRun = splitString(cmdStr,"\\")
-		for i,v in pairs(commandsToRun) do
-			v = string.gsub(v,"%%BackSlash%%","\\")
-			local x,y,num = v:find("^(%d+)%^")
+		cmdStr = string.gsub(cmdStr, "\\\\", "%%BackSlash%%")
+
+		local commandsToRun = splitString(cmdStr, "\\")
+		for i, v in pairs(commandsToRun) do
+			v = string.gsub(v, "%%BackSlash%%", "\\")
+			local x, y, num = v:find("^(%d+)%^")
 			local cmdDelay = 0
 			local infTimes = false
+
 			if num then
-				v = v:sub(y+1)
-				local x,y,del = v:find("^([%d%.]+)%^")
+				v = v:sub(y + 1)
+				local x, y, del = v:find("^([%d%.]+)%^")
 				if del then
-					v = v:sub(y+1)
+					v = v:sub(y + 1)
 					cmdDelay = tonumber(del) or 0
 				end
 			else
-				local x,y = v:find("^inf%^")
+				local x, y = v:find("^inf%^")
 				if x then
 					infTimes = true
-					v = v:sub(y+1)
-					local x,y,del = v:find("^([%d%.]+)%^")
+					v = v:sub(y + 1)
+					local x, y, del = v:find("^([%d%.]+)%^")
 					if del then
-						v = v:sub(y+1)
+						v = v:sub(y + 1)
 						del = tonumber(del) or 1
 						cmdDelay = (del > 0 and del or 1)
 					else
@@ -5116,45 +5198,49 @@ function execCmd(cmdStr,speaker,store)
 			end
 			num = tonumber(num or 1)
 
-			if v:sub(1,1) == "!" then
-				local chunks = splitString(v:sub(2),split)
+			if v:sub(1, 1) == "!" then
+				local chunks = splitString(v:sub(2), split)
 				if chunks[1] and lastCmds[chunks[1]] then v = lastCmds[chunks[1]] end
 			end
 
-			local args = splitString(v,split)
+			local args = splitString(v, split)
 			local cmdName = args[1]
 			local cmd = findCmd(cmdName)
 			if cmd then
-				table.remove(args,1)
+				table.remove(args, 1)
 				cargs = args
 				if not speaker then speaker = Players.LocalPlayer end
+
 				if store then
 					if speaker == Players.LocalPlayer then
-						if cmdHistory[1] ~= rawCmdStr and rawCmdStr:sub(1,11) ~= 'lastcommand' and rawCmdStr:sub(1,7) ~= 'lastcmd' then
-							table.insert(cmdHistory,1,rawCmdStr)
+						if cmdHistory[1] ~= rawCmdStr and rawCmdStr:sub(1, 11) ~= "lastcommand" and rawCmdStr:sub(1, 7) ~= "lastcmd" then
+							table.insert(cmdHistory, 1, rawCmdStr)
 						end
 					end
 					if #cmdHistory > 30 then table.remove(cmdHistory) end
 
 					lastCmds[cmdName] = v
 				end
+
 				local cmdStartTime = tick()
 				if infTimes then
 					while lastBreakTime < cmdStartTime do
-						local success,err = pcall(cmd.FUNC,args, speaker)
+						local success, err = pcall(cmd.FUNC, args, speaker)
 						if not success and _G.IY_DEBUG then
 							warn("Command Error:", cmdName, err)
 						end
 						wait(cmdDelay)
 					end
 				else
-					for rep = 1,num do
+					for rep = 1, num do
 						if lastBreakTime > cmdStartTime then break end
-						local success,err = pcall(function()
-							cmd.FUNC(args, speaker)
-						end)
+						local success, err = pcall(cmd.FUNC, args, speaker)
 						if not success and _G.IY_DEBUG then
 							warn("Command Error:", cmdName, err)
+							notify("Command Error: " .. cmdName, "Check console")
+						end
+						if success and type(err) == "string" and not table.find(args, "nonotify") then
+							notify("Command: " .. cmdName, err)
 						end
 						if cmdDelay ~= 0 then wait(cmdDelay) end
 					end
@@ -5162,7 +5248,7 @@ function execCmd(cmdStr,speaker,store)
 			end
 		end
 	end)
-end	
+end
 
 function addcmd(name,alias,func,plgn)
 	cmds[#cmds+1]=
@@ -5277,7 +5363,7 @@ SpecialPlayerCases = {
 		end
 		return plrs
 	end,
-	["me"] = function(speaker)return {speaker} end,
+	["me"] = function(speaker) return {speaker} end,
 	["#(%d+)"] = function(speaker,args,currentList)
 		local returns = {}
 		local randAmount = tonumber(args[1])
@@ -5292,8 +5378,8 @@ SpecialPlayerCases = {
 	end,
 	["random"] = function(speaker,args,currentList)
 		local players = Players:GetPlayers()
-		local localplayer = Players.LocalPlayer
-		table.remove(players, table.find(players, localplayer))
+		table.remove(players, table.find(players, speaker))
+		if #players == 0 then return {speaker} end
 		return {players[math.random(1,#players)]}
 	end,
 	["%%(.+)"] = function(speaker,args)
@@ -5364,19 +5450,10 @@ SpecialPlayerCases = {
 		end
 		return returns
 	end,
-	["guests"] = function(speaker,args)
-		local returns = {}
-		for _,plr in pairs(Players:GetPlayers()) do
-			if plr.Guest then
-				table.insert(returns,plr)
-			end
-		end
-		return returns
-	end,
 	["bacons"] = function(speaker,args)
 		local returns = {}
 		for _,plr in pairs(Players:GetPlayers()) do
-			if plr.Character:FindFirstChild('Pal Hair') or plr.Character:FindFirstChild('Kate Hair') then
+			if plr.Character and (plr.Character:FindFirstChild('Pal Hair') or plr.Character:FindFirstChild('Kate Hair')) then
 				table.insert(returns,plr)
 			end
 		end
@@ -5385,7 +5462,7 @@ SpecialPlayerCases = {
 	["age(%d+)"] = function(speaker,args)
 		local returns = {}
 		local age = tonumber(args[1])
-		if not age == nil then return end
+		if not age then return end
 		for _,plr in pairs(Players:GetPlayers()) do
 			if plr.AccountAge <= age then
 				table.insert(returns,plr)
@@ -6257,6 +6334,8 @@ local function clicktpFunc()
 	end)
 end
 
+clickFor = false
+clickType = "bang"
 IYMouse.Button1Down:Connect(function()
 	for i,v in pairs(binds) do
 		if v.COMMAND == 'clicktp' then
@@ -6278,6 +6357,18 @@ IYMouse.Button1Down:Connect(function()
 				pcall(function() IYMouse.Target:Destroy() end)
 			end
 		end
+	end
+
+	if clickFor and IYMouse.Target then
+		pcall(function()
+			local tmodel = IYMouse.Target:FindFirstAncestorOfClass("Model")
+			if tmodel and tmodel:FindFirstChild("Humanoid") then
+				local target = Players:GetPlayerFromCharacter(tmodel)
+				if target and target ~= Players.LocalPlayer then
+					execCmd(clickType .. " " .. target.Name) -- potential feat: save clickType to a file?
+				end
+			end
+		end)
 	end
 end)
 
@@ -6887,7 +6978,7 @@ addcmd('serverinfo',{'info','sinfo'},function(args, speaker)
 	end)
 end)
 
-addcmd("jobid", {}, function(args, speaker)
+addcmd("jobid", {"copyjobid"}, function(args, speaker)
 	toClipboard("roblox://placeId=" .. PlaceId .. "&gameInstanceId=" .. JobId)
 end)
 
@@ -6895,22 +6986,86 @@ addcmd('notifyjobid',{},function(args, speaker)
 	notify('JobId / PlaceId',JobId..' / '..PlaceId)
 end)
 
+addcmd("joinjobid", {"jjid", "jid"}, function(args, speaker)
+	if not args[1] then return notify("Join JobId", "You must provide a JobId.") end
+	local success, err = pcall(function()
+		TeleportService:TeleportToPlaceInstance(PlaceId, args[1], Players.LocalPlayer)
+	end)
+
+    if success then
+        notify("Join JobId", "Attempting to join server...")
+    else
+        notify("Join JobId Error", tostring(err))
+    end
+end)
+
 addcmd('breakloops',{'break'},function(args, speaker)
 	lastBreakTime = tick()
 end)
 
 addcmd('gametp',{'gameteleport'},function(args, speaker)
+	if not args[1] then return end
 	TeleportService:Teleport(args[1])
 end)
 
+teleportRespawnHandler = [[
+local ok, data = pcall(function() return game:GetService("TeleportService"):GetLocalPlayerTeleportData() end)
+if ok and typeof(data) == "CFrame" then
+    local Players = game:GetService("Players")
+    local ME = Players.LocalPlayer
+    while not ME do
+        Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+        ME = Players.LocalPlayer
+    end
+
+    local Character = ME.Character or ME.CharacterAdded:Wait()
+    Character:WaitForChild("HumanoidRootPart")
+
+    local t = tick()
+    while (tick() - t) <= 0.3 do
+        Character:PivotTo(data)
+        task.wait()
+    end
+end
+]]
 addcmd("rejoin", {"rj"}, function(args, speaker)
-	if #Players:GetPlayers() <= 1 then
-		Players.LocalPlayer:Kick("\nRejoining...")
-		wait()
-		TeleportService:Teleport(PlaceId, Players.LocalPlayer)
-	else
-		TeleportService:TeleportToPlaceInstance(PlaceId, JobId, Players.LocalPlayer)
-	end
+    local data = nil
+    if parseBoolean(args[1], false) == true then
+        if queueteleport then
+            if speaker.Character then
+                data = speaker.Character:GetPivot()
+                queueteleport(teleportRespawnHandler)
+            end
+        else
+            notify("Incompatible Exploit", "Your exploit does not support this argument (missing queue_on_teleport)")
+        end
+    end
+
+    if #Players:GetPlayers() <= 1 then
+        Players.LocalPlayer:Kick("\nRejoining...")
+        task.wait(0.3)
+        TeleportService:Teleport(PlaceId, Players.LocalPlayer, data)
+    else
+        TeleportService:TeleportToPlaceInstance(PlaceId, JobId, Players.LocalPlayer, nil, data)
+    end
+end)
+
+addcmd("inviteprompt", {}, function(args, speaker)
+    local player = getPlayer(args[1], speaker)[1]
+    local target = player and Players:FindFirstChild(player)
+    if not target then return end
+    local success, err = pcall(function()
+        ExperienceService:LaunchExperience({
+            placeId = PlaceId,
+            gameInstanceId = JobId,
+            referredByPlayerId = target.UserId
+        })
+    end)
+    if success then
+        return "Prompted user. Rejoin for it to work."
+    else
+        return "There was an error in game:GetService('ExperienceService'):LaunchExperience(). Contact the developer of your exploit."
+    end
 end)
 
 addcmd("autorejoin", {"autorj"}, function(args, speaker)
@@ -6941,47 +7096,50 @@ addcmd("serverhop", {"shop"}, function(args, speaker)
 	end
 end)
 
-addcmd("exit", {}, function(args, speaker)
+addcmd("exit", {"shutdown", "leave"}, function(args, speaker)
 	game:Shutdown()
 end)
 
-local NoclipParts = {}
-local Noclipping = nil
+noclipConnection = nil
+noclipParts = {}
+
 addcmd("noclip", {}, function(args, speaker)
-    pcall(function() Noclipping:Disconnect() end)
-    Clip = false
-    task.wait(0.1)
-    NoclipParts = {}
-    Noclipping = RunService.Stepped:Connect(function()
-        if Clip == false and speaker.Character ~= nil then
-            for _, child in pairs(speaker.Character:GetDescendants()) do
-                if child:IsA("BasePart") and child.CanCollide == true and child.Name ~= floatName then
-                    child.CanCollide = false
-                    NoclipParts[child] = true
-                end
+    execCmd("unnoclip nonotify")
+
+    noclipConnection = RunService.Stepped:Connect(function()
+        local character = speaker.Character
+        if not character then return end
+
+        for _, part in character:GetDescendants() do
+            if part:IsA("BasePart") and part.CanCollide == true and part.Name ~= floatName then
+                part.CanCollide = false
+                noclipParts[part] = true
             end
         end
     end)
-    if args[1] and args[1] == "nonotify" then return end
-    notify("Noclip", "Noclip Enabled")
+
+    isClipped = false
+
+    if args[1] ~= "nonotify" then notify("Noclip", "Noclip Enabled") end
 end)
 
 addcmd("unnoclip", {"clip"}, function(args, speaker)
-    pcall(function() Noclipping:Disconnect() end)
-    Clip = true
-    task.wait(0.1)
-    for child, _ in pairs(NoclipParts) do
-        if typeof(child) == "Instance" and child:IsA("BasePart") and child.Parent then
-            child.CanCollide = true
-        end
+    if noclipConnection ~= nil then
+        noclipConnection:Disconnect()
+        noclipConnection = nil
     end
-    NoclipParts = {}
-    if args[1] and args[1] == "nonotify" then return end
-    notify("Noclip", "Noclip Disabled")
+    for part in noclipParts do
+    	if part.Parent then part.CanCollide = true end
+    end
+    table.clear(noclipParts)
+
+    isClipped = true
+
+    if args[1] ~= "nonotify" then notify("Noclip", "Noclip Disabled") end
 end)
 
 addcmd("togglenoclip", {}, function(args, speaker)
-    execCmd(Clip and "noclip" or "unnoclip")
+    execCmd(isClipped and "noclip" or "unnoclip")
 end)
 
 FLYING = false
@@ -7098,22 +7256,20 @@ end
 
 local velocityHandlerName = randomString()
 local gyroHandlerName = randomString()
-local mfly1
-local mfly2
+local mobileflyhand = nil
 
-local unmobilefly = function(speaker)
+function unmobilefly(speaker)
 	pcall(function()
 		FLYING = false
 		local root = getRoot(speaker.Character)
 		root:FindFirstChild(velocityHandlerName):Destroy()
 		root:FindFirstChild(gyroHandlerName):Destroy()
 		speaker.Character:FindFirstChildWhichIsA("Humanoid").PlatformStand = false
-		mfly1:Disconnect()
-		mfly2:Disconnect()
+		mobileflyhand:Disconnect()
 	end)
 end
 
-local mobilefly = function(speaker, vfly)
+function mobilefly(speaker, vfly)
 	unmobilefly(speaker)
 	FLYING = true
 
@@ -7137,22 +7293,7 @@ local mobilefly = function(speaker, vfly)
 	bg.P = 1000
 	bg.D = 50
 
-	mfly1 = speaker.CharacterAdded:Connect(function()
-		local bv = Instance.new("BodyVelocity")
-		bv.Name = velocityHandlerName
-		bv.Parent = root
-		bv.MaxForce = v3zero
-		bv.Velocity = v3zero
-
-		local bg = Instance.new("BodyGyro")
-		bg.Name = gyroHandlerName
-		bg.Parent = root
-		bg.MaxTorque = v3inf
-		bg.P = 1000
-		bg.D = 50
-	end)
-
-	mfly2 = RunService.RenderStepped:Connect(function()
+	mobileflyhand = RunService.RenderStepped:Connect(function()
 		root = getRoot(speaker.Character)
 		camera = workspace.CurrentCamera
 		if speaker.Character:FindFirstChildWhichIsA("Humanoid") and root and root:FindFirstChild(velocityHandlerName) and root:FindFirstChild(gyroHandlerName) then
@@ -7292,88 +7433,92 @@ addcmd('cframeflyspeed',{'cflyspeed'},function(args, speaker)
 	end
 end)
 
-Floating = false
-floatName = randomString()
+floating = false
+local beganListener: RBXScriptConnection
+local endListener: RBXScriptConnection
+local floatingFunc: RBXScriptConnection
+
 addcmd('float', {'platform'},function(args, speaker)
-	Floating = true
 	local pchar = speaker.Character
+	floatName = randomString()
+	floating = true
+	
 	if pchar and not pchar:FindFirstChild(floatName) then
 		task.spawn(function()
-			local Float = Instance.new('Part')
-			Float.Name = floatName
-			Float.Parent = pchar
-			Float.Transparency = 1
-			Float.Size = Vector3.new(2,0.2,1.5)
-			Float.Anchored = true
-			local FloatValue = -3.1
-			Float.CFrame = getRoot(pchar).CFrame * CFrame.new(0,FloatValue,0)
-			notify('Float','Float Enabled (Q = down & E = up)')
-			qUp = IYMouse.KeyUp:Connect(function(KEY)
-				if KEY == 'q' then
-					FloatValue = FloatValue + 0.5
+			local floatPoint = -3.1
+			local floatPart = Instance.new('Part')
+			floatPart.Name = floatName
+			floatPart.Parent = pchar
+			floatPart.Transparency = 1
+			floatPart.Size = Vector3.new(2, 0.2, 1.5)
+			floatPart.Anchored = true
+			
+			notify('Float', 'Started floating (Q = down & E = up)')
+			
+			beganListener = UserInputService.InputBegan:Connect(function(key, processed)
+				if processed then return end
+
+				if key.KeyCode == Enum.KeyCode.Q then
+					floatPoint -= 0.5
+				end
+				if key.KeyCode == Enum.KeyCode.E then
+					floatPoint += 1.5
 				end
 			end)
-			eUp = IYMouse.KeyUp:Connect(function(KEY)
-				if KEY == 'e' then
-					FloatValue = FloatValue - 1.5
+			endListener = UserInputService.InputEnded:Connect(function(key, processed)
+				if processed then return end
+
+				if key.KeyCode == Enum.KeyCode.Q then
+					floatPoint += 0.5
+				end
+				if key.KeyCode == Enum.KeyCode.E then
+					floatPoint -= 1.5
 				end
 			end)
-			qDown = IYMouse.KeyDown:Connect(function(KEY)
-				if KEY == 'q' then
-					FloatValue = FloatValue - 0.5
-				end
-			end)
-			eDown = IYMouse.KeyDown:Connect(function(KEY)
-				if KEY == 'e' then
-					FloatValue = FloatValue + 1.5
-				end
-			end)
+			
 			floatDied = speaker.Character:FindFirstChildOfClass('Humanoid').Died:Connect(function()
-				FloatingFunc:Disconnect()
-				Float:Destroy()
-				qUp:Disconnect()
-				eUp:Disconnect()
-				qDown:Disconnect()
-				eDown:Disconnect()
+				floatingFunc:Disconnect()
+				floatPart:Destroy()
 				floatDied:Disconnect()
+				beganListener:Disconnect()
+				endListener:Disconnect()
+				floatName = nil
 			end)
-			local function FloatPadLoop()
+			local function floatPadLoop()
 				if pchar:FindFirstChild(floatName) and getRoot(pchar) then
-					Float.CFrame = getRoot(pchar).CFrame * CFrame.new(0,FloatValue,0)
+					floatPart.CFrame = getRoot(pchar).CFrame * CFrame.new(0, floatPoint, 0)
 				else
-					FloatingFunc:Disconnect()
-					Float:Destroy()
-					qUp:Disconnect()
-					eUp:Disconnect()
-					qDown:Disconnect()
-					eDown:Disconnect()
+					floatingFunc:Disconnect()
+					floatPart:Destroy()
 					floatDied:Disconnect()
+					beganListener:Disconnect()
+					endListener:Disconnect()
+					floatName = nil
 				end
 			end			
-			FloatingFunc = RunService.Heartbeat:Connect(FloatPadLoop)
+			floatingFunc = RunService.PreAnimation:Connect(floatPadLoop)
 		end)
 	end
 end)
 
 addcmd('unfloat',{'nofloat','unplatform','noplatform'},function(args, speaker)
-	Floating = false
+	floating = false
 	local pchar = speaker.Character
-	notify('Float','Float Disabled')
+	notify('Float', 'Stopped floating')
 	if pchar:FindFirstChild(floatName) then
 		pchar:FindFirstChild(floatName):Destroy()
 	end
 	if floatDied then
-		FloatingFunc:Disconnect()
-		qUp:Disconnect()
-		eUp:Disconnect()
-		qDown:Disconnect()
-		eDown:Disconnect()
+		floatingFunc:Disconnect()
 		floatDied:Disconnect()
+		beganListener:Disconnect()
+		endListener:Disconnect()
+		floatName = nil
 	end
 end)
 
 addcmd('togglefloat',{},function(args, speaker)
-	if Floating then
+	if floating then
 		execCmd('unfloat')
 	else
 		execCmd('float')
@@ -7401,7 +7546,7 @@ addcmd('swim',{},function(args, speaker)
 		Humanoid:ChangeState(Enum.HumanoidStateType.Swimming)
 		swimbeat = RunService.Heartbeat:Connect(function()
 			pcall(function()
-				getRoot(speaker.Character).Humanoid.RootPart.Velocity = ((Humanoid.MoveDirection ~= Vector3.new() or UserInputService:IsKeyDown(Enum.KeyCode.Space)) and getRoot(speaker.Character).Humanoid.RootPart.Velocity or Vector3.new())
+				getRoot(speaker.Character).Velocity = ((Humanoid.MoveDirection ~= Vector3.new() or UserInputService:IsKeyDown(Enum.KeyCode.Space)) and getRoot(speaker.Character).Velocity or Vector3.new())
 			end)
 		end)
 		swimming = true
@@ -7436,29 +7581,56 @@ addcmd('toggleswim',{},function(args, speaker)
 	end
 end)
 
-addcmd('setwaypoint',{'swp','setwp','spos','saveposition','savepos'},function(args, speaker)
-	local WPName = tostring(getstring(1, args))
-	if getRoot(speaker.Character) then
-		notify('Modified Waypoints',"Created waypoint: "..getstring(1, args))
-		local torso = getRoot(speaker.Character)
-		WayPoints[#WayPoints + 1] = {NAME = WPName, COORD = {math.floor(torso.Position.X), math.floor(torso.Position.Y), math.floor(torso.Position.Z)}, GAME = PlaceId}
-		if AllWaypoints ~= nil then
-			AllWaypoints[#AllWaypoints + 1] = {NAME = WPName, COORD = {math.floor(torso.Position.X), math.floor(torso.Position.Y), math.floor(torso.Position.Z)}, GAME = PlaceId}
+function find_duplicate_wps(wpname_lc)
+	for i = #WayPoints, 1, -1 do
+		if tostring(WayPoints[i].NAME):lower() == wpname_lc then
+			table.remove(WayPoints, i)
 		end
-	end	
+	end
+	if AllWaypoints ~= nil then
+		for i = #AllWaypoints, 1, -1 do
+			if tostring(AllWaypoints[i].NAME):lower() == wpname_lc and AllWaypoints[i].GAME == PlaceId then
+				table.remove(AllWaypoints, i)
+			end
+		end
+	end
+end
+
+addcmd('setwaypoint',{'swp','setwp','spos','saveposition','savepos'},function(args, speaker)
+	local WPName = tostring(getstring(1, args)) or ""
+	local wpname_lc = WPName:lower()
+	local torso = getRoot(speaker.Character)
+	if not torso then return end
+
+	find_duplicate_wps(wpname_lc)
+
+	notify('Modified Waypoints',"Created waypoint: "..WPName)
+	local coords = {math.floor(torso.Position.X), math.floor(torso.Position.Y), math.floor(torso.Position.Z)}
+	WayPoints[#WayPoints + 1] = {NAME = WPName, COORD = coords, GAME = PlaceId}
+	if AllWaypoints ~= nil then
+		AllWaypoints[#AllWaypoints + 1] = {NAME = WPName, COORD = coords, GAME = PlaceId}
+	end
 	refreshwaypoints()
 	updatesaves()
 end)
 
-addcmd('waypointpos',{'wpp','setwaypointposition','setpos','setwaypoint','setwaypointpos'},function(args, speaker)
-	local WPName = tostring(getstring(1, args))
-	if getRoot(speaker.Character) then
-		notify('Modified Waypoints',"Created waypoint: "..getstring(1, args))
-		WayPoints[#WayPoints + 1] = {NAME = WPName, COORD = {args[2], args[3], args[4]}, GAME = PlaceId}
-		if AllWaypoints ~= nil then
-			AllWaypoints[#AllWaypoints + 1] = {NAME = WPName, COORD = {args[2], args[3], args[4]}, GAME = PlaceId}
-		end
-	end	
+addcmd('waypointpos',{'wpp','setwaypointposition','setpos','setwaypointpos'},function(args, speaker)
+	local WPName = tostring(getstring(1, args)) or ""
+	local wpname_lc = WPName:lower()
+
+	local x, y, z = tonumber(args[2]), tonumber(args[3]), tonumber(args[4])
+	if not x or not y or not z then
+		return notify("Unable to Create Waypoint", "You must give a position in the format X Y Z.")
+	end
+
+	find_duplicate_wps(wpname_lc)
+
+	notify('Modified Waypoints',"Created waypoint: "..WPName)
+	WayPoints[#WayPoints + 1] = {NAME = WPName, COORD = {x, y, z}, GAME = PlaceId}
+	if AllWaypoints ~= nil then
+		AllWaypoints[#AllWaypoints + 1] = {NAME = WPName, COORD = {x, y, z}, GAME = PlaceId}
+	end
+
 	refreshwaypoints()
 	updatesaves()
 end)
@@ -7499,7 +7671,11 @@ addcmd('showwaypoints',{'showwp','showwps'},function(args, speaker)
 		view.Size = part.Size
 		view.Parent = part
 	end
+
+	local pwppos
 	for i,v in pairs(pWayPoints) do
+		pwppos = pWayPoints[i].COORD[1] 
+		if not pwppos or not pwppos.Parent then continue end
 		local view = Instance.new("BoxHandleAdornment")
 		view.Adornee = pWayPoints[i].COORD[1]
 		view.AlwaysOnTop = true
@@ -7517,137 +7693,216 @@ addcmd('hidewaypoints',{'hidewp','hidewps'},function(args, speaker)
 	waypointParts = {}
 end)
 
-addcmd('waypoint',{'wp','lpos','loadposition','loadpos'},function(args, speaker)
-	local WPName = tostring(getstring(1, args))
-	if speaker.Character then
-		for i,_ in pairs(WayPoints) do
-			if tostring(WayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				local x = WayPoints[i].COORD[1]
-				local y = WayPoints[i].COORD[2]
-				local z = WayPoints[i].COORD[3]
-				getRoot(speaker.Character).CFrame = CFrame.new(x,y,z)
-			end
+local walkto = false
+local waypointwalkto = false
+WPactiveTween = nil
+
+function stopwpping(wphuman, wproot)
+	local wasWalking = waypointwalkto
+	waypointwalkto = false
+	if WPactiveTween then
+		WPactiveTween:Cancel()
+		WPactiveTween = nil
+	end
+	if wphuman and wasWalking then
+		wphuman.WalkToPoint = wproot.Position
+	end
+end
+
+function waypointmover(WPName: string, mode: string, speaker: Player)
+	local wpchr = speaker.Character 
+	if not wpchr then return false end
+	local wproot = getRoot(wpchr)
+	if not wproot then return false end
+	local wphuman = wpchr:FindFirstChildOfClass('Humanoid')
+	if not wphuman and (mode == "walkto" or mode == "pathfind") then return false end
+
+	stopwpping(wphuman, wproot)
+	local wpname_lc = tostring(WPName):lower()
+
+	local function runPathfind(targetPos: Vector3, targetPart: BasePart?)
+		task.wait()
+		if wphuman.SeatPart then
+			wphuman.Sit = false
+			task.wait(.1)
 		end
-		for i,_ in pairs(pWayPoints) do
-			if tostring(pWayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				getRoot(speaker.Character).CFrame = CFrame.new(pWayPoints[i].COORD[1].Position)
+
+		local path = PathService:CreatePath()
+		waypointwalkto = true
+
+		task.spawn(function()
+			while waypointwalkto and speaker.Character and wphuman.Parent and wproot.Parent do
+				if targetPart then
+					if not targetPart.Parent then break end
+					targetPos = targetPart.Position
+				end
+
+				if (targetPos - wproot.Position).Magnitude <= 5 then
+					break
+				end
+
+				local success = pcall(function()
+					path:ComputeAsync(wproot.Position, targetPos)
+				end)
+
+				if success and path.Status == Enum.PathStatus.Success then
+					local waypoints = path:GetWaypoints()
+					for waypointIndex = 2, #waypoints do
+						if not waypointwalkto or not wphuman.Parent or not wproot.Parent then break end
+						local waypoint = waypoints[waypointIndex]
+						if waypoint.Action == Enum.PathWaypointAction.Jump then
+							wphuman.Jump = true
+						end
+						wphuman:MoveTo(waypoint.Position)
+
+						local timeout = os.clock() + 3
+						while waypointwalkto and wphuman.Parent and wproot.Parent and (waypoint.Position - wproot.Position).Magnitude > 5 and os.clock() < timeout do
+							task.wait()
+						end
+					end
+				else
+					wphuman:MoveTo(targetPos)
+					task.wait(0.25)
+				end
+				task.wait()
 			end
+			waypointwalkto = false
+		end)
+	end
+
+	for i, _ in pairs(WayPoints) do
+		if tostring(WayPoints[i].NAME):lower() == wpname_lc then
+			local x = WayPoints[i].COORD[1]
+			local y = WayPoints[i].COORD[2]
+			local z = WayPoints[i].COORD[3]
+			local TrueCoords = Vector3.new(x, y, z)
+
+			if mode == "default" then
+				wproot.CFrame = CFrame.new(TrueCoords)
+			elseif mode == "tween" then
+				WPactiveTween = TweenService:Create(wproot, TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(TrueCoords)})
+				WPactiveTween:Play()
+			elseif mode == "walkto" then
+				if wphuman.SeatPart then
+					wphuman.Sit = false
+					task.wait(.1)
+				end
+				waypointwalkto = true
+				wphuman.WalkToPoint = TrueCoords
+			elseif mode == "pathfind" then
+				runPathfind(TrueCoords, nil)
+			end
+			return true
 		end
 	end
+
+	for i, _ in pairs(pWayPoints) do
+		if tostring(pWayPoints[i].NAME):lower() == wpname_lc then
+			local pwppos = pWayPoints[i].COORD[1]
+			if not pwppos or not pwppos.Parent then continue end
+
+			if mode == "default" then
+				wproot.CFrame = CFrame.new(pwppos.Position)
+			elseif mode == "tween" then
+				WPactiveTween = TweenService:Create(wproot, TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pwppos.Position)})
+				WPactiveTween:Play()
+			elseif mode == "walkto" then
+				if wphuman.SeatPart then
+					wphuman.Sit = false
+					task.wait(.1)
+				end
+				waypointwalkto = true
+				wphuman.WalkToPoint = pwppos.Position
+			elseif mode == "pathfind" then
+				runPathfind(pwppos.Position, pwppos)
+			end
+			return true
+		end
+	end
+
+	return false
+end
+
+addcmd('waypoint',{'wp','lpos','loadposition','loadpos'},function(args, speaker)
+	local WPName = tostring(getstring(1, args))
+	local pwork = waypointmover(WPName, "default", speaker)
+	if not pwork then return notify("Waypoint Error", "Failed to move to waypoint.") end
 end)
 
 tweenSpeed = 1
 addcmd('tweenspeed',{'tspeed'},function(args, speaker)
-	local newSpeed = args[1] or 1
-	if tonumber(newSpeed) then
-		tweenSpeed = tonumber(newSpeed)
+	local newSpeed = tonumber(args[1]) or 1
+	if newSpeed > 0 then
+		tweenSpeed = newSpeed
 	end
 end)
 
 addcmd('tweenwaypoint',{'twp'},function(args, speaker)
 	local WPName = tostring(getstring(1, args))
-	if speaker.Character then
-		for i,_ in pairs(WayPoints) do
-			local x = WayPoints[i].COORD[1]
-			local y = WayPoints[i].COORD[2]
-			local z = WayPoints[i].COORD[3]
-			if tostring(WayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				TweenService:Create(getRoot(speaker.Character), TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(x,y,z)}):Play()
-			end
-		end
-		for i,_ in pairs(pWayPoints) do
-			if tostring(pWayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				TweenService:Create(getRoot(speaker.Character), TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pWayPoints[i].COORD[1].Position)}):Play()
-			end
-		end
-	end
+	local pwork = waypointmover(WPName, "tween", speaker)
+	if not pwork then return notify("Waypoint Error", "Failed to move to waypoint.") end	
 end)
 
 addcmd('walktowaypoint',{'wtwp'},function(args, speaker)
 	local WPName = tostring(getstring(1, args))
-	if speaker.Character then
-		for i,_ in pairs(WayPoints) do
-			local x = WayPoints[i].COORD[1]
-			local y = WayPoints[i].COORD[2]
-			local z = WayPoints[i].COORD[3]
-			if tostring(WayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-					speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-					wait(.1)
-				end
-				speaker.Character:FindFirstChildOfClass('Humanoid').WalkToPoint = Vector3.new(x,y,z)
-			end
-		end
-		for i,_ in pairs(pWayPoints) do
-			if tostring(pWayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-					speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-					wait(.1)
-				end
-				speaker.Character:FindFirstChildOfClass('Humanoid').WalkToPoint = Vector3.new(pWayPoints[i].COORD[1].Position)
-			end
-		end
-	end
+	local pwork = waypointmover(WPName, "walkto", speaker)
+	if not pwork then return notify("Waypoint Error", "Failed to move to waypoint.") end	
 end)
 
-addcmd('deletewaypoint',{'dwp','dpos','deleteposition','deletepos'},function(args, speaker)
-	for i,v in pairs(WayPoints) do
-		if v.NAME:lower() == tostring(getstring(1, args)):lower() then
-			notify('Modified Waypoints',"Deleted waypoint: " .. v.NAME)
-			table.remove(WayPoints, i)
-		end
-	end
-	if AllWaypoints ~= nil and #AllWaypoints > 0 then
-		for i,v in pairs(AllWaypoints) do
-			if v.NAME:lower() == tostring(getstring(1, args)):lower() then
-				if not v.GAME or v.GAME == PlaceId then
-					table.remove(AllWaypoints, i)
+addcmd('pathfindwalktowaypoint',{'pathfindwalktowp', 'pfwtwp'},function(args, speaker)
+	local WPName = tostring(getstring(1, args))
+	local pwork = waypointmover(WPName, "pathfind", speaker)
+	if not pwork then return notify("Waypoint Error", "Failed to move to waypoint.") end	
+end)
+
+function remove_waypoints(tbl, wpna: string, rmmode: boolean, shouldNotify: boolean)
+	if not tbl then return end
+	for i = #tbl, 1, -1 do
+		local v = tbl[i]
+		if rmmode then
+			if v.GAME == PlaceId then
+				table.remove(tbl, i)
+			end
+		elseif v.NAME:lower() == wpna then
+			if not v.GAME or v.GAME == PlaceId then
+				if shouldNotify then
+					notify('Modified Waypoints', "Deleted waypoint: " .. v.NAME)
 				end
+				table.remove(tbl, i)
 			end
 		end
 	end
-	for i,v in pairs(pWayPoints) do
-		if v.NAME:lower() == tostring(getstring(1, args)):lower() then
-			notify('Modified Waypoints',"Deleted waypoint: " .. v.NAME)
-			table.remove(pWayPoints, i)
-		end
-	end
+end
+
+function wprm(wpna: string?, rmmode: boolean)
+	local targetName = wpna and wpna:lower() or ""
+	
+	remove_waypoints(WayPoints, targetName, rmmode, not rmmode)
+	remove_waypoints(AllWaypoints, targetName, rmmode, false)
+	remove_waypoints(pWayPoints, targetName, rmmode, not rmmode)
+
 	refreshwaypoints()
 	updatesaves()
+end
+
+addcmd('deletewaypoint', {'dwp','dpos','deleteposition','deletepos'}, function(args, speaker)
+	local passdin = getstring(1, args) or ""
+	wprm(tostring(passdin), false)
 end)
 
-addcmd('clearwaypoints',{'cwp','clearpositions','cpos','clearpos'},function(args, speaker)
+addcmd('clearwaypoints', {'cwp','clearpositions','cpos','clearpos'}, function(args, speaker)
 	WayPoints = {}
 	pWayPoints = {}
-	refreshwaypoints()
-	updatesaves()
 	AllWaypoints = {}
-	notify('Modified Waypoints','Removed all waypoints')
-end)
-
-addcmd('cleargamewaypoints',{'cgamewp'},function(args, speaker)
-	for i,v in pairs(WayPoints) do
-		if v.GAME == PlaceId then
-			table.remove(WayPoints, i)
-		end
-	end
-	if AllWaypoints ~= nil and #AllWaypoints > 0 then
-		for i,v in pairs(AllWaypoints) do
-			if v.GAME == PlaceId then
-				table.remove(AllWaypoints, i)
-			end
-		end
-	end
-	for i,v in pairs(pWayPoints) do
-		if v.GAME == PlaceId then
-			table.remove(pWayPoints, i)
-		end
-	end
 	refreshwaypoints()
 	updatesaves()
-	notify('Modified Waypoints','Deleted game waypoints')
+	notify('Modified Waypoints', 'Removed all waypoints')
 end)
 
+addcmd('cleargamewaypoints', {'cgamewp'}, function(args, speaker)
+	wprm(nil, true)
+	notify('Modified Waypoints', 'Deleted game waypoints')
+end)
 
 local coreGuiTypeNames = {
 	-- predefined aliases
@@ -7688,7 +7943,6 @@ addcmd('disable',{},function(args, speaker)
 		end
 	end
 end)
-
 
 local invisGUIS = {}
 addcmd('showguis',{},function(args, speaker)
@@ -7810,6 +8064,45 @@ addcmd("savegame", {"saveplace"}, function(args, speaker)
 	end
 end)
 
+addcmd("savelogs", {"saveclogs", "saveconsolelogs"}, function(args, speaker)
+    local placeName = CleanFileName(MarketplaceService:GetProductInfo(PlaceId).Name)
+    local writelogs = '-- Infinite Yield console logs for "'..placeName..'"\n'
+    local getLogMessages = LogService:GetLogHistory()
+    local array = {}
+    local writelogsFile
+
+    if not writefileExploit() then
+		return notify('Incompatible Exploit','Your exploit does not support read/writefile.')
+	end
+
+    notify("Loading",'Hold on a sec')
+    for i, v in ipairs(getLogMessages) do
+        local logMessage = v.message
+        local logMessageName = v.messageType.Name
+        local logMessageType = logMessageName:gsub('Message', '')
+        local logMessageTimestamp = os.date('%H:%M:%S', v.timestamp)
+        local formattedString = string.format('%s [%s] %s', logMessageTimestamp, logMessageType, logMessage).."\n"
+        array[i] = formattedString
+    end
+
+	writelogsFile = writelogs..'\n'..table.concat(array)
+
+	local fileext = 0
+    local function nameFile()
+    	local file
+   		pcall(function() file = readfile(placeName..' Console Logs ('..fileext..').txt') end)
+    	if file then
+    		fileext += 1
+        	nameFile()
+    	else
+        	writefileCooldown(placeName..' Console Logs ('..fileext..').txt', writelogsFile)
+    	end
+	end
+        
+	nameFile()
+    notify('Success','Saved console logs to the workspace within your exploit folder.')
+end)
+
 addcmd("clearerror", {"clearerrors"}, function(args, speaker)
     GuiService:ClearError()
 end)
@@ -7833,26 +8126,21 @@ addcmd('clientantikick',{'antikick'},function(args, speaker)
 		return notify('Incompatible Exploit','Your exploit does not support this command (missing hookmetamethod)')
 	end
 	local LocalPlayer = Players.LocalPlayer
-	local oldhmmi
-	local oldhmmnc
-	local oldKickFunction
-	if hookfunction then
-		oldKickFunction = hookfunction(LocalPlayer.Kick, function() end)
-	end
-	oldhmmi = hookmetamethod(game, "__index", function(self, method)
-		if self == LocalPlayer and method:lower() == "kick" then
-			return error("Expected ':' not '.' calling member function Kick", 2)
-		end
-		return oldhmmi(self, method)
-	end)
-	oldhmmnc = hookmetamethod(game, "__namecall", function(self, ...)
-		if self == LocalPlayer and getnamecallmethod():lower() == "kick" then
-			return
-		end
-		return oldhmmnc(self, ...)
-	end)
+	local oldNamecall; oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+    	local method = getnamecallmethod and getnamecallmethod() or ""
+    	if select(1, ...) == LocalPlayer and method == "Kick" or method == "kick" then
+        	return nil
+    	end
+    	return oldNamecall(...)
+	end))
+	hookfunction(LocalPlayer.Kick, newcclosure(function(self, _)
+    	if self ~= lp then
+        	error("Expected ':' not '.' calling member function Kick", 2)
+    	end
+    	return nil
+	end))
 
-	notify('Client Antikick','Client anti kick is now active (only effective on localscript kick)')
+	notify('Client Antikick','Client anti kick is now active (only effective on LocalScript kick)')
 end)
 
 allow_rj = true
@@ -7860,37 +8148,57 @@ addcmd('clientantiteleport',{'antiteleport'},function(args, speaker)
 	if not hookmetamethod then 
 		return notify('Incompatible Exploit','Your exploit does not support this command (missing hookmetamethod)')
 	end
-	local TeleportService = TeleportService
-	local oldhmmi
-	local oldhmmnc
-	oldhmmi = hookmetamethod(game, "__index", function(self, method)
-		if self == TeleportService then
-			if method:lower() == "teleport" then
-				return error("Expected ':' not '.' calling member function Kick", 2)
-			elseif method == "TeleportToPlaceInstance" then
-				return error("Expected ':' not '.' calling member function TeleportToPlaceInstance", 2)
-			end
+
+	local oldTp; oldTp = hookfunction(TeleportService.Teleport, newcclosure(function(self, placeId, player, _teleportData, customLoadingScreen)
+		if checkcaller() or (allow_rj and placeId == game.PlaceId) then
+			return oldTp(self, placeId, player, _teleportData, customLoadingScreen)
 		end
-		return oldhmmi(self, method)
-	end)
-	oldhmmnc = hookmetamethod(game, "__namecall", function(self, ...)
-		if self == TeleportService and getnamecallmethod():lower() == "teleport" or getnamecallmethod() == "TeleportToPlaceInstance" then
+		if self ~= TeleportService then
+			error("Expected ':' not '.' calling member function Teleport", 2)
+		end
+		if placeId == nil then
+			error("Argument 1 missing or nil", 2)
+		end
+		if typeof(placeId) ~= "number" and placeId ~= true then
+			error(`Unable to cast {typeof(placeId)} to int64`, 2)
+		elseif placeId == true then
+			-- somehow raise raiseTeleportInitFailedEvent
 			return
 		end
-		return oldhmmnc(self, ...)
-	end)
+		if typeof(customLoadingScreen) ~= "Instance" and customLoadingScreen ~= nil then
+			error("Unable to cast value to Object", 2)
+		end
+		return nil
+	end))
+	hookfunction(TeleportService.TeleportAsync, newcclosure(function(self, placeId, players, teleportOptions)
+		if self ~= TeleportService then
+			error("Expected ':' not '.' calling member function TeleportAsync", 2)
+		end
+		if players == nil then
+			error("Argument 2 missing or nil", 2)
+		end
+		if typeof(players) ~= "table" then
+			error("Unable to cast value to Objects", 2)
+		end
+		error("TeleportUnknown must be called from a Server", 2)
+	end))
+	local oldNamecall; oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
+		local nmc = getnamecallmethod()
+		if select(1, ...) == TeleportService and nmc == "teleport" or nmc == "Teleport" or nmc == "TeleportToPlaceInstance" or nmc == "TeleportAsync" then
+			if checkcaller() or (allow_rj and select(2, ...) == game.PlaceId) then
+				return oldNamecall(...)
+			end
+			return
+		end
+		return oldNamecall(...)
+	end))
 
-	notify('Client AntiTP','Client anti teleport is now active (only effective on localscript teleport)')
+	notify('Client AntiTP','Client anti teleport is now active (only effective on LocalScript teleport)')
 end)
 
 addcmd('allowrejoin',{'allowrj'},function(args, speaker)
-	if args[1] and args[1] == 'false' then
-		allow_rj = false
-		notify('Client AntiTP','Allow rejoin set to false')
-	else
-		allow_rj = true
-		notify('Client AntiTP','Allow rejoin set to true')
-	end
+	allow_rj = not allow_rj
+	notify("Client AntiTP", `Scripts now may{allow_rj and "" or " not"} make you rejoin the server`)
 end)
 
 addcmd("cancelteleport", {"canceltp"}, function(args, speaker)
@@ -7902,78 +8210,88 @@ addcmd("volume",{ "vol"}, function(args, speaker)
 end)
 
 addcmd("antilag", {"boostfps", "lowgraphics"}, function(args, speaker)
+	execCmd("unantilag")
+
 	local Terrain = workspace:FindFirstChildWhichIsA("Terrain")
-	Terrain.WaterWaveSize = 0
-	Terrain.WaterWaveSpeed = 0
-	Terrain.WaterReflectance = 0
-	Terrain.WaterTransparency = 1
+	if Terrain then 
+		Terrain.WaterWaveSize = 0
+		Terrain.WaterWaveSpeed = 0
+		Terrain.WaterReflectance = 0
+		Terrain.WaterTransparency = 1
+	end
+
 	Lighting.GlobalShadows = false
 	Lighting.FogEnd = 9e9
 	Lighting.FogStart = 9e9
-	settings().Rendering.QualityLevel = 1
-	for _, v in pairs(game:GetDescendants()) do
+
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+
+	for _, v in pairs(workspace:GetDescendants()) do
 		if v:IsA("BasePart") then
 			v.CastShadow = false
-			v.Material = "Plastic"
+			v.Material = Enum.Material.Plastic
 			v.Reflectance = 0
-			v.BackSurface = "SmoothNoOutlines"
-			v.BottomSurface = "SmoothNoOutlines"
-			v.FrontSurface = "SmoothNoOutlines"
-			v.LeftSurface = "SmoothNoOutlines"
-			v.RightSurface = "SmoothNoOutlines"
-			v.TopSurface = "SmoothNoOutlines"
-		elseif v:IsA("Decal") then
+		elseif v:IsA("Decal") or v:IsA("Texture") then
 			v.Transparency = 1
-			v.Texture = ""
 		elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
-			v.Lifetime = NumberRange.new(0)
+			v.Enabled = false
+		elseif v:IsA("Sparkles") or v:IsA("Smoke") or v:IsA("Fire") then
+			v.Enabled = false
 		end
 	end
-	for _, v in pairs(Lighting:GetDescendants()) do
+
+	for _, v in ipairs(Lighting:GetDescendants()) do
 		if v:IsA("PostEffect") then
 			v.Enabled = false
 		end
 	end
-	workspace.DescendantAdded:Connect(function(child)
+
+	antiLagConn = workspace.DescendantAdded:Connect(function(child)
 		task.spawn(function()
 			if child:IsA("ForceField") or child:IsA("Sparkles") or child:IsA("Smoke") or child:IsA("Fire") or child:IsA("Beam") then
 				RunService.Heartbeat:Wait()
 				child:Destroy()
 			elseif child:IsA("BasePart") then
 				child.CastShadow = false
+				child.Material = Enum.Material.Plastic
 			end
 		end)
 	end)
 end)
 
-addcmd("setfpscap", {"fpscap", "maxfps"}, function(args, speaker)
-	if fpscaploop then
-		task.cancel(fpscaploop)
-		fpscaploop = nil
+addcmd("unantilag", {"unboostfps", "unlowgraphics", "highgraphics"}, function(args, speaker)
+	if antiLagConn then
+		antiLagConn:Disconnect()
+		antiLagConn = nil
 	end
+end)
 
-	local fpsCap = 60
-	local num = tonumber(args[1]) or 1e6
-	if num == "none" then
-		return
-	elseif num > 0 then
-		fpsCap = num
-	else
-		return notify("Invalid argument", "Please provide a number above 0 or 'none'.")
+addcmd("setfpscap", {"fpscap", "maxfps"}, function(args, speaker)
+	execCmd("removefpscap")
+
+	if args[1] and args[1]:lower() == "none" then return end
+	local fpsCap = tonumber(args[1]) or 100000
+	if fpsCap <= 0 then
+		return notify("Invalid argument", "FPS Cap must be greater than 0.")
 	end
 
 	if setfpscap and type(setfpscap) == "function" then
 		setfpscap(fpsCap)
 	else
-		fpscaploop = task.spawn(function()
-			local timer = os.clock()
-			while true do
-				if os.clock() >= timer + 1 / fpsCap then
-					timer = os.clock()
-					task.wait()
-				end
-			end
+		local targetFrameTime = 1 / fpsCap
+		local lastFrame = os.clock()
+
+		fpscaploop = RunService.RenderStepped:Connect(function()
+			while os.clock() - lastFrame < targetFrameTime do end
+			lastFrame = os.clock()
 		end)
+	end
+end)
+
+addcmd("removefpscap", {"unfpscap"}, function(args, speaker)
+	if fpscaploop then fpscaploop:Disconnect() fpscaploop = nil end
+	if setfpscap and type(setfpscap) == "function" then 
+		setfpscap(1000) -- this command only exists because of fpscaploop
 	end
 end)
 
@@ -8340,9 +8658,9 @@ function GetFocusDistance(cameraFrame)
 	local viewport = Camera.ViewportSize
 	local projy = 2*math.tan(cameraFov/2)
 	local projx = viewport.x/viewport.y*projy
-	local fx = cameraFrame.rightVector
-	local fy = cameraFrame.upVector
-	local fz = cameraFrame.lookVector
+	local fx = cameraFrame.RightVector
+	local fy = cameraFrame.UpVector
+	local fz = cameraFrame.LookVector
 
 	local minVect = Vector3.new()
 	local minDist = 512
@@ -8449,39 +8767,42 @@ function StartFreecam(pos)
 end
 
 function StopFreecam()
-	if not fcRunning then return end
-	Input.StopCapture()
-	RunService:UnbindFromRenderStep("Freecam")
-	PlayerState.Pop()
-	workspace.Camera.FieldOfView = 70
-	fcRunning = false
+    if not fcRunning then return end
+    Input.StopCapture()
+    RunService:UnbindFromRenderStep("Freecam")
+    PlayerState.Pop()
+    workspace.Camera.FieldOfView = 70
+    fcRunning = false
 end
 
-addcmd('freecam',{'fc'},function(args, speaker)
-	StartFreecam()
+addcmd("freecam", {"fcam", "fc"},function(args, speaker)
+    StartFreecam()
 end)
 
-addcmd('freecampos',{'fcpos','fcp','freecamposition','fcposition'},function(args, speaker)
-	if not args[1] then return end
-	local freecamPos = CFrame.new(args[1],args[2],args[3])
-	StartFreecam(freecamPos)
+addcmd("freecampos", {"fcpos", "fcp", "freecamposition", "fcposition"},function(args, speaker)
+    if not args[1] then return end
+    local freecamPos = CFrame.new(args[1], args[2], args[3])
+    StartFreecam(freecamPos)
 end)
 
 addcmd('freecamwaypoint',{'fcwp'},function(args, speaker)
-	local WPName = tostring(getstring(1, args))
-	if speaker.Character then
-		for i,_ in pairs(WayPoints) do
-			local x = WayPoints[i].COORD[1]
-			local y = WayPoints[i].COORD[2]
-			local z = WayPoints[i].COORD[3]
-			if tostring(WayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				StartFreecam(CFrame.new(x,y,z))
-			end
+	local WPName = tostring(getstring(1, args)):lower()
+	if not speaker.Character then return end
+	
+	for i, _ in pairs(WayPoints) do
+		local x = WayPoints[i].COORD[1]
+		local y = WayPoints[i].COORD[2]
+		local z = WayPoints[i].COORD[3]
+		if tostring(WayPoints[i].NAME):lower() == WPName then
+			StartFreecam(CFrame.new(x,y,z))
 		end
-		for i,_ in pairs(pWayPoints) do
-			if tostring(pWayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				StartFreecam(CFrame.new(pWayPoints[i].COORD[1].Position))
-			end
+	end
+		
+	for i, _ in pairs(pWayPoints) do
+		if tostring(pWayPoints[i].NAME):lower() == WPName then
+			local pwppos = pWayPoints[i].COORD[1]
+			if not pwppos or not pwppos.Parent then continue end
+			StartFreecam(CFrame.new(pwppos.Position))
 		end
 	end
 end)
@@ -8544,13 +8865,13 @@ addcmd('lookat',{},function(args, speaker)
 	end
 	speaker.CameraMaxZoomDistance = 0.5
 	speaker.CameraMinZoomDistance = 0.5
-	wait()
+	task.wait()
 	local players = getPlayer(args[1], speaker)
 	for i,v in pairs(players) do
 		local target = Players[v].Character
 		if target and target:FindFirstChild('Head') then
-			workspace.CurrentCamera.CFrame = CFrame.new(workspace.CurrentCamera.CFrame.p, target.Head.CFrame.p)
-			wait(0.1)
+			workspace.CurrentCamera.CFrame = CFrame.lookAt(workspace.CurrentCamera.CFrame.Position, target.Head.Position)
+			task.wait(0.1)
 		end
 	end
 	speaker.CameraMaxZoomDistance = preMaxZoom
@@ -8811,29 +9132,31 @@ addcmd("btools", {}, function(args, speaker)
 end)
 
 addcmd("f3x", {"fex"}, function(args, speaker)
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/f3x.lua"))()
+	tryLoading("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/f3x.lua")
 end)
 
 addcmd("partpath", {"partname"}, function(args, speaker)
 	selectPart()
 end)
 
+local antiAfkCon = nil
 addcmd("antiafk", {"antiidle"}, function(args, speaker)
-	if getconnections then
-		for _, connection in pairs(getconnections(speaker.Idled)) do
-			if connection["Disable"] then
-				connection["Disable"](connection)
-			elseif connection["Disconnect"] then
-				connection["Disconnect"](connection)
-			end
-		end
-	else
-		speaker.Idled:Connect(function()
-			Services.VirtualUser:CaptureController()
-			Services.VirtualUser:ClickButton2(Vector2.new())
-		end)
-	end
-	if not (args[1] and tostring(args[1]) == "nonotify") then notify("Anti Idle", "Anti idle is enabled") end
+    if getconnections then
+        for _, c in getconnections(speaker.Idled) do
+            pcall(function() c:Disable() end) -- supposed to "pause" it
+            pcall(function() c:Disconnect() end) -- supposed to disconnect it
+        end
+    end
+
+    pcall(function() antiAfkCon:Disconnect() end)
+    antiAfkCon = speaker.Idled:Connect(function()
+        local VirtualInputManager = Instance.new("VirtualInputManager")
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        VirtualInputManager:Destroy()
+    end)
+
+    if not (args[1] and tostring(args[1]) == "nonotify") then notify("Anti Idle", "Anti idle is enabled") end
 end)
 
 addcmd("datalimit", {}, function(args, speaker)
@@ -8877,7 +9200,7 @@ addcmd("promptr15", {}, function(args, speaker)
 end)
 
 addcmd("wallwalk", {"walkonwalls"}, function(args, speaker)
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/wallwalker.lua"))()
+	tryLoading("https://raw.githubusercontent.com/infyiff/backup/main/wallwalker.lua")
 end)
 
 addcmd('age',{},function(args, speaker)
@@ -9012,6 +9335,19 @@ addcmd('copyappearanceid',{'caid'},function(args, speaker)
 	end
 end)
 
+addcmd('agecheck',{},function(args, speaker)
+	local plr = getPlayer(args[1], speaker)[1]
+	local target = plr and Players:FindFirstChild(plr)	
+	if target then
+		local z = (target.AgeChecked == Enum.AgeCheckStatus.Checked)
+		if z then
+			notify("Age Check", plr .. " did age verification.")
+		else
+			notify("Age Check", plr .. " did not do age verification.")
+		end
+	end
+end)
+
 addcmd('norender',{},function(args, speaker)
 	RunService:Set3dRenderingEnabled(false)
 end)
@@ -9037,56 +9373,90 @@ addcmd('un2022materials',{'unuse2022materials'},function(args, speaker)
 end)
 
 addcmd("goto", {"to"}, function(args, speaker)
-    local character = speaker and speaker.Character
-    local humanoid = character and character:FindFirstChildWhichIsA("Humanoid")
-    local players = getPlayer(args[1], speaker)
-    for _, v in pairs(players) do
-        if Players[v].Character ~= nil then
-            if humanoid and humanoid.SeatPart then
-                humanoid.Sit = false
-                task.wait(0.1)
-            end
-            getRoot(speaker.Character).CFrame = getRoot(Players[v].Character):GetPivot() + Vector3.new(3, 1, 0)
-        end
-    end
-    execCmd("breakvelocity")
-end)
+	local character = speaker and speaker.Character
+	local humanoid = character and character:FindFirstChildWhichIsA("Humanoid")
+	if humanoid == nil then return end
 
-addcmd("tweengoto", {"tgoto", "tto", "tweento"}, function(args, speaker)
-    local character = speaker and speaker.Character
-    local humanoid = character and character:FindFirstChildWhichIsA("Humanoid")
+	if humanoid and humanoid.SeatPart then
+		humanoid.Sit = false
+		task.wait(0.1)
+	end
 
-    local oldState = humanoid and humanoid:GetStateEnabled(Enum.HumanoidStateType.Seated)
-    if humanoid then humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end
+	local waitForStream = parseBoolean(args[2], false)
+	for _, name in getPlayer(args[1], speaker) do
+		local targetCharacter = Players[name].Character
+		if targetCharacter ~= nil then
+			local targetPivot = targetCharacter:GetPivot()
+			local targetPosition = targetPivot.Position
 
-    local players = getPlayer(args[1], speaker)
-    for _, v in pairs(players) do
-        if Players[v].Character ~= nil then
-            if humanoid and humanoid.SeatPart then
-                humanoid.Sit = false
-                task.wait(0.1)
-            end
-            TweenService:Create(getRoot(speaker.Character), TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {
-                CFrame = getRoot(Players[v].Character):GetPivot() + Vector3.new(3, 1, 0)
-            }):Play()
-        end
-    end
-    execCmd("breakvelocity")
+			if waitForStream and workspace.StreamingEnabled then
+				task.spawn(speaker.RequestStreamAroundAsync, speaker, targetPosition, 5)
+				targetCharacter:WaitForChild("HumanoidRootPart", 5)
+			end
 
-    if type(oldState) == "boolean" then
-        humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, oldState)
-    end
-end)
-
-addcmd('vehiclegoto',{'vgoto','vtp','vehicletp'},function(args, speaker)
-	local players = getPlayer(args[1], speaker)
-	for i,v in pairs(players)do
-		if Players[v].Character ~= nil then
-			local seat = speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart
-			local vehicleModel = seat:FindFirstAncestorWhichIsA("Model")
-			vehicleModel:MoveTo(getRoot(Players[v].Character).Position)
+			speaker.Character:PivotTo(CFrame.new(targetPosition + (targetPivot.LookVector * 3), targetPosition))
+			breakVelocity()
+			break
 		end
 	end
+end)
+
+plrtweening = nil
+addcmd("tweengoto", {"tgoto", "tto", "tweento"}, function(args, speaker)
+	if not getRoot(speaker.Character) then return end
+    local character = speaker.Character
+    local humanoid = character:FindFirstChildWhichIsA("Humanoid")
+	if not humanoid then return end
+
+    local plr = Players:FindFirstChild(getPlayer(args[1], speaker)[1])
+	if not plr then return end
+    if not getRoot(plr.Character) then return end
+
+    local oldState = humanoid:GetStateEnabled(Enum.HumanoidStateType.Seated)
+    if oldState then humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end
+
+ 	if plrtweening then plrtweening:Cancel() end
+
+    if humanoid and humanoid.SeatPart then
+            humanoid.Sit = false
+            task.wait(0.1)
+    end
+
+	plrtweening = TweenService:Create(getRoot(speaker.Character), TweenInfo.new(tweenSpeed or 1, Enum.EasingStyle.Linear), {
+            CFrame = getRoot(plr.Character):GetPivot() + Vector3.new(3, 1, 0)
+        })
+    plrtweening:Play()
+
+	plrtweening.Completed:Once(function()
+    	breakVelocity()
+    	if humanoid and type(oldState) == "boolean" then
+        	humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, oldState)
+    	end
+	end)
+
+end)
+
+addcmd("vehiclegoto", {"vgoto", "vtp", "vehicletp"}, function(args, speaker)
+    local character = speaker.Character
+    local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+    if not humanoid then return end
+
+    local seat = humanoid.SeatPart
+    local vehicleModel = if seat then seat:FindFirstAncestorWhichIsA("Model") else nil
+    if vehicleModel == nil then
+        notify("Vehicle Goto", "Make sure you're sitting in a vehicle.")
+        return
+    end
+
+    for _, v in getPlayer(args[1], speaker) do
+        if Players[v].Character == nil then continue end
+
+        local root = getRoot(Players[v].Character)
+        if root == nil then continue end
+
+        vehicleModel:PivotTo(root:GetPivot())
+        break
+    end
 end)
 
 addcmd('pulsetp',{'ptp'},function(args, speaker)
@@ -9107,18 +9477,22 @@ addcmd('pulsetp',{'ptp'},function(args, speaker)
 	execCmd('breakvelocity')
 end)
 
-local vnoclipParts = {}
+vnoclipParts = {}
 addcmd('vehiclenoclip',{'vnoclip'},function(args, speaker)
+	local character = speaker.Character
+	local humanoid = character and character:FindFirstChildOfClass('Humanoid')
+	if not humanoid then return end
+
+	local seat = humanoid.SeatPart
+	if not seat then return end
+
+	local vehicleModel = seat:FindFirstAncestorOfClass("Model")
+	if not vehicleModel then return end
+
 	vnoclipParts = {}
-	local seat = speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart
-	local vehicleModel = seat.Parent
-	repeat
-		if vehicleModel.ClassName ~= "Model" then
-			vehicleModel = vehicleModel.Parent
-		end
-	until vehicleModel.ClassName == "Model"
-	wait(0.1)
+	task.wait(0.1)
 	execCmd('noclip')
+
 	for i,v in pairs(vehicleModel:GetDescendants()) do
 		if v:IsA("BasePart") and v.CanCollide then
 			table.insert(vnoclipParts,v)
@@ -9130,18 +9504,20 @@ end)
 addcmd("vehicleclip", {"vclip", "unvnoclip", "unvehiclenoclip"}, function(args, speaker)
 	execCmd("clip")
 	for i, v in pairs(vnoclipParts) do
-		v.CanCollide = true
+		if v and v.Parent then
+			v.CanCollide = true
+		end
 	end
 	vnoclipParts = {}
 end)
 
 addcmd("togglevnoclip", {}, function(args, speaker)
-	execCmd(Clip and "vnoclip" or "vclip")
+	execCmd(isClipped and "vnoclip" or "vclip")
 end)
 
 addcmd('clientbring',{'cbring'},function(args, speaker)
 	local players = getPlayer(args[1], speaker)
-	for i,v in pairs(players)do
+	for i,v in pairs(players) do
 		if Players[v].Character ~= nil then
 			if Players[v].Character:FindFirstChildOfClass('Humanoid') then
 				Players[v].Character:FindFirstChildOfClass('Humanoid').Sit = false
@@ -9155,7 +9531,7 @@ end)
 local bringT = {}
 addcmd('loopbring',{},function(args, speaker)
 	local players = getPlayer(args[1], speaker)
-	for i,v in pairs(players)do
+	for i,v in pairs(players) do
 		task.spawn(function()
 			if Players[v].Name ~= speaker.Name and not FindInTable(bringT, Players[v].Name) then
 				table.insert(bringT, Players[v].Name)
@@ -9196,126 +9572,109 @@ addcmd('unloopbring',{'noloopbring'},function(args, speaker)
 	end
 end)
 
-local walkto = false
-local waypointwalkto = false
-addcmd('walkto',{'follow'},function(args, speaker)
-	local players = getPlayer(args[1], speaker)
-	for i,v in pairs(players)do
-		if Players[v].Character ~= nil then
-			if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-				speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-				wait(.1)
-			end
-			walkto = true
-			repeat wait()
-				speaker.Character:FindFirstChildOfClass('Humanoid'):MoveTo(getRoot(Players[v].Character).Position)
-			until Players[v].Character == nil or not getRoot(Players[v].Character) or walkto == false
-		end
-	end
-end)
+addcmd('walkto', {'follow'}, function(args, speaker)
+	local wpchr = speaker.Character
+	if not wpchr then return end
+	local wproot = getRoot(wpchr)
+	local wphuman = wpchr:FindFirstChildOfClass('Humanoid')
+	if not wproot or not wphuman then return end
 
-addcmd('pathfindwalkto',{'pathfindfollow'},function(args, speaker)
 	walkto = false
-	wait()
-	local players = getPlayer(args[1], speaker)
-	local hum = Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-	local path = PathService:CreatePath()
-	for i,v in pairs(players)do
-		if Players[v].Character ~= nil then
-			if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-				speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-				wait(.1)
-			end
-			walkto = true
-			repeat wait()
-				local success, response = pcall(function()
-					path:ComputeAsync(getRoot(speaker.Character).Position, getRoot(Players[v].Character).Position)
-					local waypoints = path:GetWaypoints()
-					local distance 
-					for waypointIndex, waypoint in pairs(waypoints) do
-						local waypointPosition = waypoint.Position
-						hum:MoveTo(waypointPosition)
-						repeat 
-							distance = (waypointPosition - hum.Parent.PrimaryPart.Position).magnitude
-							wait()
-						until
-						distance <= 5
-					end	 
-				end)
-				if not success then
-					speaker.Character:FindFirstChildOfClass('Humanoid'):MoveTo(getRoot(Players[v].Character).Position)
-				end
-			until Players[v].Character == nil or not getRoot(Players[v].Character) or walkto == false
-		end
+	stopwpping(wphuman, wproot)
+	task.wait()
+
+	local fwtname = getPlayer(args[1], speaker)[1]
+	local wt_target = fwtname and Players:FindFirstChild(fwtname)
+	if not wt_target or not wt_target.Character then return end
+
+	if wphuman.SeatPart then
+		wphuman.Sit = false
+		task.wait(0.1)
 	end
+
+	walkto = true
+
+	task.spawn(function()
+		while walkto and speaker.Character and wphuman.Parent and wproot.Parent do
+			local wtchr = wt_target.Character
+			local wtroot = wtchr and getRoot(wtchr)
+			if not wtroot then break end
+
+			wphuman:MoveTo(wtroot.Position)
+			task.wait()
+		end
+		walkto = false
+	end)
 end)
 
-addcmd('pathfindwalktowaypoint',{'pathfindwalktowp'},function(args, speaker)
-	waypointwalkto = false
-	wait()
-	local WPName = tostring(getstring(1, args))
-	local hum = Players.LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-	local path = PathService:CreatePath()
-	if speaker.Character then
-		for i,_ in pairs(WayPoints) do
-			if tostring(WayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-					speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-					wait(.1)
-				end
-				local TrueCoords = Vector3.new(WayPoints[i].COORD[1], WayPoints[i].COORD[2], WayPoints[i].COORD[3])
-				waypointwalkto = true
-				repeat wait()
-					local success, response = pcall(function()
-						path:ComputeAsync(getRoot(speaker.Character).Position, TrueCoords)
-						local waypoints = path:GetWaypoints()
-						local distance 
-						for waypointIndex, waypoint in pairs(waypoints) do
-							local waypointPosition = waypoint.Position
-							hum:MoveTo(waypointPosition)
-							repeat 
-								distance = (waypointPosition - hum.Parent.PrimaryPart.Position).magnitude
-								wait()
-							until
-							distance <= 5
-						end
-					end)
-					if not success then
-						speaker.Character:FindFirstChildOfClass('Humanoid'):MoveTo(TrueCoords)
-					end
-				until not speaker.Character or waypointwalkto == false
-			end
-		end
-		for i,_ in pairs(pWayPoints) do
-			if tostring(pWayPoints[i].NAME):lower() == tostring(WPName):lower() then
-				if speaker.Character:FindFirstChildOfClass('Humanoid') and speaker.Character:FindFirstChildOfClass('Humanoid').SeatPart then
-					speaker.Character:FindFirstChildOfClass('Humanoid').Sit = false
-					wait(.1)
-				end
-				local TrueCoords = pWayPoints[i].COORD[1].Position
-				waypointwalkto = true
-				repeat wait()
-					local success, response = pcall(function()
-						path:ComputeAsync(getRoot(speaker.Character).Position, TrueCoords)
-						local waypoints = path:GetWaypoints()
-						local distance 
-						for waypointIndex, waypoint in pairs(waypoints) do
-							local waypointPosition = waypoint.Position
-							hum:MoveTo(waypointPosition)
-							repeat 
-								distance = (waypointPosition - hum.Parent.PrimaryPart.Position).magnitude
-								wait()
-							until
-							distance <= 5
-						end
-					end)
-					if not success then
-						speaker.Character:FindFirstChildOfClass('Humanoid'):MoveTo(TrueCoords)
-					end
-				until not speaker.Character or waypointwalkto == false
-			end
-		end
+addcmd('pathfindwalkto', {'pathfindfollow'}, function(args, speaker)
+	local wpchr = speaker.Character
+	if not wpchr then return end
+	local wproot = getRoot(wpchr)
+	local wphuman = wpchr:FindFirstChildOfClass('Humanoid')
+	if not wproot or not wphuman then return end
+
+	walkto = false
+	stopwpping(wphuman, wproot)
+	task.wait()
+
+	local fpfwtarget = getPlayer(args[1], speaker)[1]
+	local pfwtarget = fpfwtarget and Players:FindFirstChild(fpfwtarget)
+	if not pfwtarget or not pfwtarget.Character then return end
+
+	if wphuman.SeatPart then
+		wphuman.Sit = false
+		task.wait(0.1)
 	end
+
+	local path = PathService:CreatePath()
+	walkto = true
+
+	task.spawn(function()
+		while walkto and speaker.Character and wphuman.Parent and wproot.Parent do
+			local pfwchr = pfwtarget.Character
+			local pfwroot = pfwchr and getRoot(pfwchr)
+			if not pfwroot then break end
+
+			local pfwpos = pfwroot.Position
+
+			if (pfwpos - wproot.Position).Magnitude <= 5 then
+				task.wait(0.1)
+				continue
+			end
+
+			local success = pcall(function()
+				path:ComputeAsync(wproot.Position, pfwpos)
+			end)
+
+			if success and path.Status == Enum.PathStatus.Success then
+				local waypoints = path:GetWaypoints()
+				for waypointIndex = 2, #waypoints do
+					if not walkto or not wphuman.Parent or not wproot.Parent then break end
+					
+					if not pfwroot.Parent or (pfwroot.Position - pfwpos).Magnitude > 15 then
+						break
+					end
+
+					local waypoint = waypoints[waypointIndex]
+					if waypoint.Action == Enum.PathWaypointAction.Jump then
+						wphuman.Jump = true
+					end
+					wphuman:MoveTo(waypoint.Position)
+
+					local timeout = os.clock() + 3
+					while walkto and wphuman.Parent and wproot.Parent and (waypoint.Position - wproot.Position).Magnitude > 5 and os.clock() < timeout do
+						task.wait()
+					end
+				end
+			else
+				wphuman:MoveTo(pfwpos)
+				task.wait(0.25)
+			end
+			task.wait()
+		end
+		walkto = false
+	end)
 end)
 
 addcmd('unwalkto',{'nowalkto','unfollow','nofollow'},function(args, speaker)
@@ -9420,8 +9779,15 @@ addcmd('unloopoof',{},function(args, speaker)
 end)
 
 local notifiedRespectFiltering = false
-addcmd('muteboombox',{},function(args, speaker)
-	if not notifiedRespectFiltering and SoundService.RespectFilteringEnabled then notifiedRespectFiltering = true notify('RespectFilteringEnabled','RespectFilteringEnabled is set to true (the command will still work but may only be clientsided)') end
+function check_nrf()
+	if not notifiedRespectFiltering and SoundService.RespectFilteringEnabled then 
+		notifiedRespectFiltering = true 
+		notify('RespectFilteringEnabled','RespectFilteringEnabled is set to true (the command will still work but may only be clientsided)') 
+	end
+end
+
+addcmd('muteboombox',{'mutebb'},function(args, speaker)
+	check_nrf()
 	local players = getPlayer(args[1], speaker)
 	if players ~= nil then
 		for i,v in pairs(players) do
@@ -9441,8 +9807,8 @@ addcmd('muteboombox',{},function(args, speaker)
 	end
 end)
 
-addcmd('unmuteboombox',{},function(args, speaker)
-	if not notifiedRespectFiltering and SoundService.RespectFilteringEnabled then notifiedRespectFiltering = true notify('RespectFilteringEnabled','RespectFilteringEnabled is set to true (the command will still work but may only be clientsided)') end
+addcmd('unmuteboombox',{'unmutebb'},function(args, speaker)
+	check_nrf()
 	local players = getPlayer(args[1], speaker)
 	if players ~= nil then
 		for i,v in pairs(players) do
@@ -9453,6 +9819,60 @@ addcmd('unmuteboombox',{},function(args, speaker)
 					end
 				end
 			end)
+		end
+	end
+end)
+
+addcmd('killsounds',{'destroysounds', 'nosounds'},function(args, speaker)
+	check_nrf()
+	for _, sound in next, game:GetDescendants() do
+		if sound:IsA("Sound") then
+			sound:Destroy()
+		end
+	end
+end)
+
+addcmd('loopkillsounds',{'lksounds'},function(args, speaker)
+	check_nrf()
+	execCmd("unloopkillsounds nonotify\\killsounds")
+	local function kso(sound)
+		if sound:IsA("Sound") then sound:Destroy() end
+	end
+	foreverkillsounds = game.DescendantAdded:Connect(kso)
+	return "Now destroying all sounds."
+end)
+
+addcmd('unloopkillsounds',{'unlksounds'},function(args, speaker)
+	if foreverkillsounds then
+		foreverkillsounds:Disconnect()
+		foreverkillsounds = nil
+		return "No longer destroying all sounds."
+	end
+end)
+
+addcmd('stopsounds',{},function(args, speaker)
+	check_nrf()
+	for _, sound in next, game:GetDescendants() do
+		if sound:IsA("Sound") then
+			sound:Stop()
+		end
+	end
+end)
+
+addcmd('pausesounds',{},function(args, speaker)
+	check_nrf()
+	for _, sound in next, game:GetDescendants() do
+		if sound:IsA("Sound") then
+			sound:Pause()
+		end
+	end
+end)
+
+addcmd('playsounds',{},function(args, speaker)
+	check_nrf()
+	for _, sound in next, game:GetDescendants() do
+		if sound:IsA("Sound") then
+			sound:Play()
 		end
 	end
 end)
@@ -9781,6 +10201,14 @@ addcmd("undance", {"nodance"}, function(args, speaker)
 	danceTrack:Destroy()
 end)
 
+addcmd("defemote", {}, function(args, speaker)
+	if args[1] then
+		if speaker.Character then
+			speaker.Character.Animate.PlayEmote:Invoke(getstring(1, args))
+		end
+	end
+end)
+
 addcmd('nolimbs',{'rlimbs'},function(args, speaker)
 	if r15(speaker) then
 		for i,v in pairs(speaker.Character:GetChildren()) do
@@ -9845,6 +10273,22 @@ addcmd('nolegs',{'rlegs'},function(args, speaker)
 	end
 end)
 
+function makeheadless(speaker, pis)
+    local char = speaker.Character
+    local head = char and char:FindFirstChild("Head")
+    head.Transparency = (pis and 1) or 0
+    local face = head:FindFirstChildOfClass("Decal")
+    face.Transparency = (pis and 1) or 0
+end
+
+addcmd("nohead", {"headless"}, function(args, speaker)
+    makeheadless(speaker, true)
+end)
+
+addcmd("rehead", {"unheadless"}, function(args, speaker)
+    makeheadless(speaker, false)
+end)
+
 addcmd("sit", {}, function(args, speaker)
 	speaker.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
 end)
@@ -9859,14 +10303,71 @@ addcmd("lay", {"laydown"}, function(args, speaker)
 	end
 end)
 
+sitWalkBackups = {}
 addcmd("sitwalk", {}, function(args, speaker)
-	local anims = speaker.Character.Animate
-	local sit = anims.sit:FindFirstChildWhichIsA("Animation").AnimationId
-	anims.idle:FindFirstChildWhichIsA("Animation").AnimationId = sit
-	anims.walk:FindFirstChildWhichIsA("Animation").AnimationId = sit
-	anims.run:FindFirstChildWhichIsA("Animation").AnimationId = sit
-	anims.jump:FindFirstChildWhichIsA("Animation").AnimationId = sit
-	speaker.Character:FindFirstChildWhichIsA("Humanoid").HipHeight = not r15(speaker) and -1.5 or 0.5
+	if not speaker.Character then return end
+	local hum = speaker.Character:FindFirstChild("Humanoid")
+	if not hum then return end
+	local anims = speaker.Character:FindFirstChild("Animate")
+	if not anims then return end
+
+	local function getAnim(stateName)
+		local folder = anims:FindFirstChild(stateName)
+		return folder and folder:FindFirstChildWhichIsA("Animation")
+	end
+
+	local sitAnim = getAnim("sit")
+	if not sitAnim then return end
+
+	if not sitWalkBackups[speaker] then
+		sitWalkBackups[speaker] = {
+			hipHeight = hum.HipHeight,
+			anims = {}
+		}
+		for _, state in ipairs({"idle", "walk", "run", "jump"}) do
+			local anim = getAnim(state)
+			if anim then
+				sitWalkBackups[speaker].anims[state] = anim.AnimationId
+			end
+		end
+	end
+
+	for _, state in ipairs({"idle", "walk", "run", "jump"}) do
+		local anim = getAnim(state)
+		if anim then
+			anim.AnimationId = sitAnim.AnimationId
+		end
+	end
+
+	hum.HipHeight = not r15(speaker) and -1.5 or 0.5
+end)
+
+addcmd("unsitwalk", {}, function(args, speaker)
+	if not speaker.Character then return end
+	local hum = speaker.Character:FindFirstChild("Humanoid")
+	local anims = speaker.Character:FindFirstChild("Animate")
+	if not hum or not anims then return end
+
+	local backup = sitWalkBackups[speaker]
+	if backup then
+		hum.HipHeight = backup.hipHeight
+
+		for state, oldId in pairs(backup.anims) do
+			local folder = anims:FindFirstChild(state)
+			local anim = folder and folder:FindFirstChildWhichIsA("Animation")
+			if anim then
+				anim.AnimationId = oldId
+			end
+		end
+
+		sitWalkBackups[speaker] = nil
+	else
+		hum.HipHeight = not r15(speaker) and 0 or 2
+	end
+
+	anims.Disabled = true
+	task.wait()
+	anims.Disabled = false
 end)
 
 addcmd("nosit", {}, function(args, speaker)
@@ -9919,8 +10420,10 @@ addcmd('autojump',{'ajump'},function(args, speaker)
 	local Human = Char and Char:FindFirstChildWhichIsA("Humanoid")
 	local function autoJump()
 		if Char and Human then
-			local check1 = workspace:FindPartOnRay(Ray.new(Human.RootPart.Position-Vector3.new(0,1.5,0), Human.RootPart.CFrame.lookVector*3), Human.Parent)
-			local check2 = workspace:FindPartOnRay(Ray.new(Human.RootPart.Position+Vector3.new(0,1.5,0), Human.RootPart.CFrame.lookVector*3), Human.Parent)
+			local adroot = getRoot(Char)
+			if not adroot then return end
+			local check1 = workspace:FindPartOnRay(Ray.new(adroot.Position-Vector3.new(0,1.5,0), adroot.CFrame.lookVector*3), Human.Parent)
+			local check2 = workspace:FindPartOnRay(Ray.new(adroot.Position+Vector3.new(0,1.5,0), adroot.CFrame.lookVector*3), Human.Parent)
 			if check1 or check2 then
 				Human.Jump = true
 			end
@@ -9951,11 +10454,14 @@ addcmd('edgejump',{'ejump'},function(args, speaker)
 		if Char and Human then
 			laststate = state
 			state = Human:GetState()
-			if laststate ~= state and state == Enum.HumanoidStateType.Freefall and laststate ~= Enum.HumanoidStateType.Jumping then
-				Char.Humanoid.RootPart.CFrame = lastcf
-				Char.Humanoid.RootPart.Velocity = Vector3.new(Char.Humanoid.RootPart.Velocity.X, Human.JumpPower or Human.JumpHeight, Char.Humanoid.RootPart.Velocity.Z)
+			local edroot = getRoot(Char)
+			if not edroot then return end
+			if laststate ~= state and state == Enum.HumanoidStateType.Freefall and laststate ~= Enum.HumanoidStateType.Jumping and lastcf then
+				edroot.CFrame = lastcf
+				local jutype = Human.UseJumpPower and Human.JumpPower or math.sqrt(2 * workspace.Gravity * Human.JumpHeight)
+				edroot.Velocity = Vector3.new(edroot.Velocity.X, jutype, edroot.Velocity.Z)
 			end
-			lastcf = Char.Humanoid.RootPart.CFrame
+			lastcf = edroot.CFrame
 		end
 	end
 	edgejump()
@@ -9970,6 +10476,31 @@ end)
 addcmd('unedgejump',{'noedgejump', 'noejump', 'unejump'},function(args, speaker)
 	HumanModCons.ejLoop = (HumanModCons.ejLoop and HumanModCons.ejLoop:Disconnect() and false) or nil
 	HumanModCons.ejCA = (HumanModCons.ejCA and HumanModCons.ejCA:Disconnect() and false) or nil
+end)
+
+addcmd('bunnyhop',{'bhop'},function(args, speaker)
+	execCmd("unbhop")
+
+	if not speaker.Character then return end
+	local humanoid = speaker.Character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+
+	local function hoppster()
+		if humanoid.Health <= 0 then
+			execCmd("unbhop")
+		elseif humanoid.FloorMaterial ~= Enum.Material.Air then
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+
+	bHOP = RunService.Heartbeat:Connect(hoppster)
+end)
+
+addcmd('unbunnyhop',{'unbhop'},function(args, speaker)
+	if bHOP then
+		bHOP:Disconnect()
+		bHOP = nil
+	end
 end)
 
 addcmd("team", {}, function(args, speaker)
@@ -10059,7 +10590,33 @@ addcmd('headthrow',{},function(args, speaker)
 	end
 end)
 
-local function anim2track(asset_id)
+addcmd("hug", {}, function(args, speaker)
+	if not r15(speaker) then
+		local Anim = Instance.new("Animation")
+		Anim.AnimationId = "rbxassetid://27432686"
+		local Humanoid = speaker.Character and speaker.Character:FindFirstChildWhichIsA("Humanoid") 
+		if not Humanoid then return end
+		local k = Humanoid:LoadAnimation(Anim)
+		k:Play(0.1, 1, 1)
+		task.wait(0.8)
+		k:AdjustSpeed(0)
+	else
+		notify("R6 Required", "This command requires the r6 rig type")
+	end
+end)
+
+addcmd("unhug", {}, function(args, speaker)
+	local Humanoid = speaker.Character and speaker.Character:FindFirstChildWhichIsA("Humanoid")
+	if Humanoid then
+		for _, v in ipairs(Humanoid:GetPlayingAnimationTracks()) do
+			if v.Animation.AnimationId == "rbxassetid://27432686" then
+				v:Stop()
+			end
+		end
+	end
+end)
+
+function anim2track(asset_id)
 	local objs = game:GetObjects(asset_id)
 	for i = 1, #objs do
 		if objs[i]:IsA("Animation") then
@@ -10070,24 +10627,54 @@ local function anim2track(asset_id)
 end
 
 addcmd("animation", {"anim"}, function(args, speaker)
+	if not args[1] then return end
 	local animid = tostring(args[1])
+
+	local character = speaker.Character
+	local humanoid = character and (character:FindFirstChildOfClass("Humanoid") or character:FindFirstChildOfClass("AnimationController"))
+	if not humanoid then return end
+
 	if not animid:find("rbxassetid://") then
 		animid = "rbxassetid://" .. animid
 	end
 	animid = anim2track(animid)
+
+	local speed
+	local overlay = false
+
+	if args[2] then
+		if isNumber(args[2]) then
+			speed = tonumber(args[2])
+			if args[3] then
+				overlay = parseBoolean(args[3], false)
+			end
+		else
+			overlay = parseBoolean(args[2], false)
+		end
+	end
+
+	if not overlay then
+		execCmd("stopanimations")
+	end
+
 	local animation = Instance.new("Animation")
 	animation.AnimationId = animid
-	local anim = speaker.Character:FindFirstChildWhichIsA("Humanoid"):LoadAnimation(animation)
-	anim.Priority = Enum.AnimationPriority.Movement
+
+	local animator = humanoid:FindFirstChildWhichIsA("Animator") or humanoid
+	local anim = animator:LoadAnimation(animation)
+
+	anim.Priority = overlay and Enum.AnimationPriority.Action or Enum.AnimationPriority.Movement
 	anim:Play()
-	if args[2] then anim:AdjustSpeed(tostring(args[2])) end
+
+	if speed then
+		anim:AdjustSpeed(speed)
+	end
 end)
 
 addcmd("emote", {"em"}, function(args, speaker)
 	local anim = humanoid:PlayEmoteAndGetAnimTrackById(args[1])
 	if args[2] then anim:AdjustSpeed(tostring(args[2])) end
 end)
-
 
 addcmd('noanim',{},function(args, speaker)
 	speaker.Character.Animate.Disabled = true
@@ -10107,15 +10694,17 @@ addcmd('animspeed',{},function(args, speaker)
 end)
 
 addcmd('copyanimation',{'copyanim','copyemote'},function(args, speaker)
-	local players = getPlayer(args[1], speaker)
-	for _,v in ipairs(players)do
-		local char = Players[v].Character
-		for _, v1 in pairs(speaker.Character:FindFirstChildOfClass('Humanoid'):GetPlayingAnimationTracks()) do
+	local Humanoid = speaker.Character and speaker.Character:FindFirstChildWhichIsA('Humanoid')
+	local caiplrc = getPlayer(args[1], speaker)[1]
+	local caiplr = caiplrc and Players:FindFirstChild(caiplrc)
+	if caiplr then
+		local caiHumanoid = caiplr.Character and caiplr.Character:FindFirstChildWhichIsA('Humanoid')
+		for _, v1 in pairs(Humanoid:GetPlayingAnimationTracks()) do
 			v1:Stop()
 		end
-		for _, v1 in pairs(Players[v].Character:FindFirstChildOfClass('Humanoid'):GetPlayingAnimationTracks()) do
-			if not string.find(v1.Animation.AnimationId, "507768375") then
-				local ANIM = speaker.Character:FindFirstChildOfClass('Humanoid'):LoadAnimation(v1.Animation)
+		for _, v1 in pairs(caiHumanoid:GetPlayingAnimationTracks()) do
+			if not string.find(v1.Animation.AnimationId, "507768375") and not string.find(v1.Animation.AnimationId, "180435571") then
+				local ANIM = Humanoid:LoadAnimation(v1.Animation)
 				ANIM:Play(.1, 1, v1.Speed)
 				ANIM.TimePosition = v1.TimePosition
 				task.spawn(function()
@@ -10130,9 +10719,9 @@ end)
 
 addcmd("copyanimationid", {"copyanimid", "copyemoteid"}, function(args, speaker)
 	local copyAnimId = function(player)
-		local found = "Animations Copied"
-
-		for _, v in pairs(player.Character:FindFirstChildWhichIsA("Humanoid"):GetPlayingAnimationTracks()) do
+		local found = ""
+		local Humanoid = player.Character and player.Character:FindFirstChildWhichIsA("Humanoid")
+		for _, v in pairs(Humanoid:GetPlayingAnimationTracks()) do
 			local animationId = v.Animation.AnimationId
 			local assetId = animationId:find("rbxassetid://") and animationId:match("%d+")
 
@@ -10149,25 +10738,29 @@ addcmd("copyanimationid", {"copyanimid", "copyemoteid"}, function(args, speaker)
 			end
 		end
 
-		if found ~= "Animations Copied" then
+		if found ~= "" then
 			toClipboard(found)
 		else
 			notify("Animations", "No animations to copy")
 		end
 	end
 
+
+	local caiplr = speaker
 	if args[1] then
-		copyAnimId(Players[getPlayer(args[1], speaker)[1]])
-	else
-		copyAnimId(speaker)
+		local caiplrc = getPlayer(args[1], speaker)[1]
+		caiplr = caiplrc and Players:FindFirstChild(caiplrc)
 	end
+
+	if caiplr then copyAnimId(caiplr) end
 end)
 
-addcmd('stopanimations',{'stopanims','stopanim'},function(args, speaker)
+addcmd('stopanimations', {'stopanims', 'stopanim'}, function(args, speaker)
 	local Char = speaker.Character
-	local Hum = Char:FindFirstChildOfClass("Humanoid") or Char:FindFirstChildOfClass("AnimationController")
+	local Hum = Char and (Char:FindFirstChildOfClass("Humanoid") or Char:FindFirstChildOfClass("AnimationController"))
+	if not Hum then return end
 
-	for i,v in next, Hum:GetPlayingAnimationTracks() do
+	for i, v in next, Hum:GetPlayingAnimationTracks() do
 		v:Stop()
 	end
 end)
@@ -10204,34 +10797,33 @@ addcmd('loopanimation', {'loopanim'},function(args, speaker)
 	end
 end)
 
+function tp_pos_checks(enlist, speaker)
+	if #enlist < 3 then return end
+	local tpX = tonumber((enlist[1]:gsub(",", ""))) or 0
+	local tpY = tonumber((enlist[2]:gsub(",", ""))) or 0
+	local tpZ = tonumber((enlist[3]:gsub(",", ""))) or 0
+	local root = speaker.Character and getRoot(speaker.Character)
+	return tpX, tpY, tpZ, root
+end
+
 addcmd('tpposition',{'tppos'},function(args, speaker)
-	if #args < 3 then return end
-	local tpX,tpY,tpZ = tonumber((args[1]:gsub(",", ""))),tonumber((args[2]:gsub(",", ""))),tonumber((args[3]:gsub(",", "")))
-	local char = speaker.Character
-	if char and getRoot(char) then
-		getRoot(char).CFrame = CFrame.new(tpX,tpY,tpZ)
-	end
+	local tpX, tpY, tpZ, root = tp_pos_checks(args, speaker)
+	root.CFrame = CFrame.new(tpX,tpY,tpZ)
 end)
 
 addcmd('tweentpposition',{'ttppos'},function(args, speaker)
-	if #args < 3 then return end
-	local tpX,tpY,tpZ = tonumber((args[1]:gsub(",", ""))),tonumber((args[2]:gsub(",", ""))),tonumber((args[3]:gsub(",", "")))
-	local char = speaker.Character
-	if char and getRoot(char) then
-		TweenService:Create(getRoot(speaker.Character), TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(tpX,tpY,tpZ)}):Play()
-	end
+	local tpX, tpY, tpZ, root = tp_pos_checks(args, speaker)
+	TweenService:Create(root, TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(tpX,tpY,tpZ)}):Play()
 end)
 
 addcmd("offset", {}, function(args, speaker)
-    if #args < 3 then return end
-    speaker.Character:TranslateBy(Vector3.new(tonumber(args[1]) or 0, tonumber(args[2]) or 0, tonumber(args[3]) or 0))
+	local tpX, tpY, tpZ, root = tp_pos_checks(args, speaker)
+    speaker.Character:TranslateBy(Vector3.new(tpX, tpY, tpZ))
 end)
 
 addcmd("tweenoffset", {"toffset"}, function(args, speaker)
-    if #args < 3 then return end
-    local tpX, tpY, tpZ = tonumber(args[1]), tonumber(args[2]), tonumber(args[3])
-    local root = getRoot(speaker.Character)
-    local pos = root.Position + Vector3.new(tpX, tpY, tpZ)
+	local tpX, tpY, tpZ, root = tp_pos_checks(args, speaker)
+	local pos = root.Position + Vector3.new(tpX, tpY, tpZ)
     TweenService:Create(root, TweenInfo.new(tweenSpeed, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)}):Play()
     breakVelocity()
 end)
@@ -10264,11 +10856,63 @@ addcmd("tptool", {"teleporttool"}, function(args, speaker)
     end)
 end)
 
+addcmd("tweentptool", {"tweenteleporttool", "ttptool", "twtptool"}, function(args, speaker)
+    local TpTool = Instance.new("Tool")
+    TpTool.Name = "Tween Teleport Tool"
+    TpTool.RequiresHandle = false
+    TpTool.Parent = speaker:FindFirstChildOfClass("Backpack")
+
+    local activeTween = nil
+
+    TpTool.Activated:Connect(function()
+        local character = speaker and speaker.Character
+        local root = getRoot(character)
+        local humanoid = character and character:FindFirstChildWhichIsA("Humanoid")
+        local pos = IYMouse.Hit
+
+        if not root or not pos then return end
+
+        if activeTween then activeTween:Cancel() end
+
+        local oldState = humanoid and humanoid:GetStateEnabled(Enum.HumanoidStateType.Seated)
+        if humanoid then
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+            if humanoid.SeatPart then
+                humanoid.Sit = false
+                task.wait(0.1)
+            end
+        end
+
+        local targetCFrame = CFrame.new(pos.X, pos.Y + 3, pos.Z, select(4, root.CFrame:components()))
+
+        activeTween = TweenService:Create(root, TweenInfo.new(tweenSpeed or 1, Enum.EasingStyle.Linear), {
+            CFrame = targetCFrame
+        })
+        activeTween:Play()
+
+        activeTween.Completed:Once(function()
+            breakVelocity()
+            if humanoid and type(oldState) == "boolean" then
+                humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, oldState)
+            end
+        end)
+    end)
+end)
+
 addcmd("thru", {}, function(args, speaker)
-    local root = getRoot(speaker.Character)
-    local num = tonumber(args[1]) or 5
-    local pos = root.CFrame.Position + (root.CFrame.LookVector * num)
-    root.CFrame = CFrame.new(pos, pos + root.CFrame.LookVector)
+    local character = speaker.Character
+    local root = character and getRoot(character)
+    if not root then return end
+
+	local thudistance = tonumber(args[1]) or 5
+	local typeyth = parseBoolean(args[2]) or false
+
+	if typeyth then
+		local pos = root.CFrame.Position + (root.CFrame.LookVector * thudistance)
+    	root.CFrame = CFrame.new(pos, pos + root.CFrame.LookVector)
+	else
+    	character:PivotTo(root:GetPivot() * CFrame.new(0, 0, -thudistance))
+	end
 end)
 
 addcmd('clickdelete',{},function(args, speaker)
@@ -10512,30 +11156,35 @@ end)
 
 addcmd("explorer", {"dex"}, function(args, speaker)
     notify("Loading", "Hold on a sec")
-    loadstring(game:HttpGet("https://github.com/AZYsGithub/DexPlusPlus/releases/latest/download/out.lua"))()
+    tryLoading("https://github.com/AZYsGithub/DexPlusPlus/releases/latest/download/out.lua")
 end)
 
 addcmd("moondex", {"mdex"}, function(args, speaker)
     notify("Loading", "Hold on a sec")
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/dex.lua"))()
+    tryLoading("https://raw.githubusercontent.com/infyiff/backup/main/dex.lua")
 end)
 
 addcmd("remotespy", {"rspy", "cobalt", "cspy"}, function(args, speaker)
     notify("Loading", "Hold on a sec")
     -- Full credit to notpoiu, creator of Cobalt
-    loadstring(game:HttpGet("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau"))()
+    tryLoading("https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau")
 end)
 
 addcmd("simplespy", {"sspy"}, function(args, speaker)
     notify("Loading", "Hold on a sec")
     -- Full credit to exx, creator of SimpleSpy
     -- also thanks to Amity for fixing
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua"))()
+    tryLoading("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua")
 end)
 
 addcmd('audiologger',{'alogger'},function(args, speaker)
 	notify("Loading",'Hold on a sec')
-	loadstring(game:HttpGet(('https://raw.githubusercontent.com/infyiff/backup/main/audiologger.lua'),true))()
+	tryLoading('https://raw.githubusercontent.com/infyiff/backup/main/audiologger.lua')
+end)
+
+addcmd("animationlogger", {"animlogger"}, function(args, speaker)
+	notify("Loading", "Hold on a sec")
+	tryLoading("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/animationlogger.lua")
 end)
 
 local loopgoto = nil
@@ -10593,6 +11242,20 @@ addcmd('chat',{'say'},function(args, speaker)
 	chatMessage(cString)
 end)
 
+parroting = false
+addcmd('parrot',{},function(args, speaker)
+	parroting = true
+end)
+
+addcmd('unparrot',{},function(args, speaker)
+	parroting = false
+end)
+
+addcmd("vsay", {}, function(args, speaker)
+	if speaker.Character and speaker.Character:FindFirstChild("Head") then
+		game.Chat:Chat(speaker.Character.Head, getstring(1, args), Enum.ChatColor.White)
+	end
+end)
 
 spamming = false
 spamspeed = 1
@@ -10785,6 +11448,7 @@ addcmd("bang", {"rape"}, function(args, speaker)
 					getRoot(speaker.Character).CFrame = otherRoot.CFrame * bangOffet
 				end)
 			end)
+			break
 		end
 	end
 end)
@@ -11029,6 +11693,45 @@ addcmd('uninstantproximityprompts',{'uninstantpp'},function(args, speaker)
 	end
 end)
 
+local promptConnection, disabledPrompts = nil, {}
+
+addcmd('disableproximityprompts', {'disablepp'}, function(args, speaker)
+	execCmd("enableproximityprompts nonotify")
+	table.clear(disabledPrompts)
+
+	for _, inst in Workspace:GetDescendants() do
+		if inst:IsA("ProximityPrompt") and inst.Enabled then
+			inst.Enabled = false
+			disabledPrompts[inst] = true
+		end
+	end
+
+	promptConnection = Workspace.DescendantAdded:Connect(function(inst)
+		if inst:IsA("ProximityPrompt") and inst.Enabled then
+			inst.Enabled = false
+			disabledPrompts[inst] = true
+		end
+	end)
+
+	return "All proximity prompts will be disabled."
+end)
+
+addcmd('enableproximityprompts', {'enablepp'}, function(args, speaker)
+	if promptConnection then
+		promptConnection:Disconnect()
+		promptConnection = nil
+	end
+
+	for inst in disabledPrompts do
+		if inst.Parent then
+			inst.Enabled = true
+		end
+	end
+	table.clear(disabledPrompts)
+
+	return "Proximity prompts enabled."
+end)
+
 addcmd('notifyping',{'ping'},function(args, speaker)
 	notify("Ping", math.round(speaker:GetNetworkPing() * 1000) .. "ms")
 end)
@@ -11096,21 +11799,60 @@ addcmd('clearremovespecifictool',{},function(args, speaker)
 	end
 end)
 
-addcmd('light',{},function(args, speaker)
-	local light = Instance.new("PointLight")
-	light.Parent = getRoot(speaker.Character)
-	light.Range = 30
-	if args[1] then
-		light.Brightness = args[2]
-		light.Range = args[1]
+addcmd('viewbackpack', {'viewbp', 'checktools', 'viewtools', 'toolview', 'seetools'}, function(args, speaker)
+	local target = getPlayer(args[1], speaker)
+	local pl = target and target[1] and Players:FindFirstChild(target[1])
+	if not pl then return end
+
+	local bp = pl:FindFirstChildOfClass("Backpack")
+	if not bp or not pl.Character then return end
+
+	local t = {}
+	local chartool = pl.Character:FindFirstChildOfClass("Tool")
+	if chartool then -- include the tool the player is holding as well
+		table.insert(t, chartool.Name)
+	end
+
+	for _, v in bp:GetChildren() do
+		if v:IsA("Tool") then
+			table.insert(t, v.Name)
+		end
+	end
+
+	local title = ("%s's tools"):format(formatUsername(pl))
+	if #t > 0 then
+		notify(title, table.concat(t, ", "))
 	else
-		light.Brightness = 5
+		notify(title, "No tools.")
 	end
 end)
 
-addcmd('unlight',{'nolight'},function(args, speaker)
-	for i,v in pairs(speaker.Character:GetDescendants()) do
-		if v.ClassName == "PointLight" then
+addcmd('light', {}, function(args, speaker)
+	local root = getRoot(speaker.Character)
+	if not root then return end
+
+	local light = Instance.new("PointLight")
+	light.Name = "AdminLight"
+	light.Brightness = tonumber(args[2]) or 5
+	light.Range = tonumber(args[1]) or 30
+	light.Parent = root
+end)
+
+addcmd('unlight', {'nolight'}, function(args, speaker)
+	if not speaker.Character then return end
+	local gothruall = parseBoolean(args[1]) == true
+
+	for _, v in pairs(speaker.Character:GetDescendants()) do
+		if v:IsA("PointLight") then
+			if v.Name ~= "AdminLight" and not gothruall then continue end
+			v:Destroy()
+		end
+	end
+end)
+
+addcmd('deletelighting', {'dlighting', 'removelighting'}, function(args, speaker)
+	for _, v in ipairs(workspace:GetDescendants()) do
+		if (v:IsA("Light") and v.Name ~= "AdminLight") or v:IsA("Beam") then
 			v:Destroy()
 		end
 	end
@@ -11167,37 +11909,60 @@ addcmd('flashback',{'diedtp'},function(args, speaker)
 	end
 end)
 
+spinhats = nil
 addcmd('hatspin',{'spinhats'},function(args, speaker)
+	local humanspin = speaker.Character and speaker.Character:FindFirstChildOfClass('Humanoid')
+	if not humanspin then return end
+
+	local hatspinsp = tonumber(args[1]) or 100
+
 	execCmd('unhatspin')
-	wait(.5)
-	for _,v in pairs(speaker.Character:FindFirstChildOfClass('Humanoid'):GetAccessories()) do
-		local keep = Instance.new("BodyPosition") keep.Name = randomString() keep.Parent = v.Handle
-		local spin = Instance.new("BodyAngularVelocity") spin.Name = randomString() spin.Parent = v.Handle
-		v.Handle:FindFirstChildOfClass("Weld"):Destroy()
-		if args[1] then
-			spin.AngularVelocity = Vector3.new(0, args[1], 0)
-			spin.MaxTorque = Vector3.new(0, args[1] * 2, 0)
-		else
-			spin.AngularVelocity = Vector3.new(0, 100, 0)
-			spin.MaxTorque = Vector3.new(0, 200, 0)
-		end
+	task.wait(.5)
+
+	local tbofhats = {}
+	for _,v in pairs(humanspin:GetAccessories()) do
+		if not v:FindFirstChild("Handle") then continue end
+		local keep = Instance.new("BodyPosition") 
+		keep.Name = randomString()
+		keep.Parent = v.Handle
+
+		local spin = Instance.new("BodyAngularVelocity") 
+		spin.Name = randomString() 
+		spin.Parent = v.Handle
+		
+		local desny = v.Handle:FindFirstChildOfClass("Weld")
+		if desny then desny:Destroy() end
+
+		spin.AngularVelocity = Vector3.new(0, hatspinsp, 0)
+		spin.MaxTorque = Vector3.new(0, hatspinsp * 2, 0)
+
 		keep.P = 30000
 		keep.D = 50
-		spinhats = RunService.Stepped:Connect(function()
-			pcall(function()
-				keep.Position = Players.LocalPlayer.Character.Head.Position
-			end)
-		end)
+
+		table.insert(tbofhats, keep)
 	end
+
+	spinhats = RunService.Stepped:Connect(function()
+		if not speaker.Character or not speaker.Character:FindFirstChild('Head') then return end
+		for _, ke in pairs(tbofhats) do
+			ke.Position = speaker.Character.Head.Position
+		end
+	end)
 end)
 
 addcmd('unhatspin',{'unspinhats'},function(args, speaker)
 	if spinhats then
 		spinhats:Disconnect()
+		spinhats = nil
 	end
-	for _,v in pairs(speaker.Character:FindFirstChildOfClass('Humanoid'):GetAccessories()) do
+
+	local humster = speaker.Character and speaker.Character:FindFirstChildOfClass('Humanoid')
+	if not humster then return end
+
+	for _,v in pairs(humster:GetAccessories()) do
+		if not v:FindFirstChild("Handle") then continue end
 		v.Parent = workspace
-		for i,c in pairs(v.Handle) do
+		for i,c in pairs(v.Handle:GetChildren()) do
 			if c:IsA("BodyPosition") or c:IsA("BodyAngularVelocity") then
 				c:Destroy()
 			end
@@ -11209,9 +11974,14 @@ end)
 
 addcmd('clearhats',{'cleanhats'},function(args, speaker)
 	if firetouchinterest then
-		local Player = Players.LocalPlayer
-		local Character = Player.Character
-		local Old = getRoot(Character).CFrame
+		local hattercatter = speaker.Character
+		if not hattercatter then return end
+
+		local Human = hattercatter:FindFirstChildOfClass("Humanoid")
+		if not Human then return end
+
+		if not getRoot(hattercatter) then return end
+		local Old = getRoot(hattercatter).CFrame
 		local Hats = {}
 
 		for _, child in ipairs(workspace:GetChildren()) do
@@ -11220,27 +11990,26 @@ addcmd('clearhats',{'cleanhats'},function(args, speaker)
 			end
 		end
 
-		for _, accessory in ipairs(Character:FindFirstChildOfClass("Humanoid"):GetAccessories()) do
+		for _, accessory in ipairs(Human:GetAccessories()) do
 			accessory:Destroy()
 		end
 
 		for i = 1, #Hats do
-			repeat RunService.Heartbeat:wait() until Hats[i]
-			firetouchinterest(Hats[i].Handle,getRoot(Character),0)
-			repeat RunService.Heartbeat:wait() until Character:FindFirstChildOfClass("Accessory")
-			Character:FindFirstChildOfClass("Accessory"):Destroy()
-			repeat RunService.Heartbeat:wait() until not Character:FindFirstChildOfClass("Accessory")
+			repeat RunService.Heartbeat:Wait() until Hats[i]
+			firetouchinterest(Hats[i].Handle,getRoot(hattercatter),0)
+			repeat RunService.Heartbeat:Wait() until hattercatter:FindFirstChildOfClass("Accessory")
+			hattercatter:FindFirstChildOfClass("Accessory"):Destroy()
+			repeat RunService.Heartbeat:Wait() until not hattercatter:FindFirstChildOfClass("Accessory")
 		end
 
 		execCmd("reset")
 
-		Player.CharacterAdded:Wait()
-
+		hattercatter = speaker.CharacterAdded:Wait()
+		
 		for i = 1,20 do 
 			RunService.Heartbeat:Wait()
-			if getRoot(Player.Character) then
-				getRoot(Player.Character).Humanoid.RootPart.CFrame = Old
-			end
+			local htroot = getRoot(hattercatter)
+			if htroot then htroot.CFrame = Old end
 		end
 	else
 		notify("Incompatible Exploit","Your exploit does not support this command (missing firetouchinterest)")
@@ -11411,7 +12180,19 @@ addcmd('touchinterests', {'touchinterest', 'firetouchinterests', 'firetouchinter
 	end
 end)
 
-addcmd('fullbright',{'fb','fullbrightness'},function(args, speaker)
+oldfbsets, isfbac = nil, false
+addcmd('fullbright', {'fb', 'fullbrightness'}, function(args, speaker)
+	if not isfbac then
+		oldfbsets = {
+			Brightness = Lighting.Brightness,
+			ClockTime = Lighting.ClockTime,
+			FogEnd = Lighting.FogEnd,
+			GlobalShadows = Lighting.GlobalShadows,
+			OutdoorAmbient = Lighting.OutdoorAmbient
+		}
+		isfbac = true
+	end
+	
 	Lighting.Brightness = 2
 	Lighting.ClockTime = 14
 	Lighting.FogEnd = 100000
@@ -11420,8 +12201,10 @@ addcmd('fullbright',{'fb','fullbrightness'},function(args, speaker)
 end)
 
 addcmd('loopfullbright',{'loopfb'},function(args, speaker)
+	execCmd("fb")
 	if brightLoop then
 		brightLoop:Disconnect()
+		brightLoop = nil
 	end
 	local function brightFunc()
 		Lighting.Brightness = 2
@@ -11434,15 +12217,49 @@ addcmd('loopfullbright',{'loopfb'},function(args, speaker)
 	brightLoop = RunService.RenderStepped:Connect(brightFunc)
 end)
 
-addcmd('unloopfullbright',{'unloopfb'},function(args, speaker)
+addcmd('unloopfullbright',{'unloopfb', 'unfb', 'unfullbright', 'unfullbrightness'},function(args, speaker)
 	if brightLoop then
 		brightLoop:Disconnect()
+		brightLoop = nil
+	end
+    if isfbac and oldfbsets then		
+		Lighting.Brightness = oldfbsets.Brightness
+		Lighting.ClockTime = oldfbsets.ClockTime
+		Lighting.FogEnd = oldfbsets.FogEnd
+		Lighting.GlobalShadows = oldfbsets.GlobalShadows
+		Lighting.OutdoorAmbient = oldfbsets.OutdoorAmbient
+		
+		isfbac = false
+		oldfbsets = nil
 	end
 end)
 
-addcmd('ambient',{},function(args, speaker)
-	Lighting.Ambient = Color3.new(args[1],args[2],args[3])
-	Lighting.OutdoorAmbient = Color3.new(args[1],args[2],args[3])
+orig_ambient, orig_outdoor_ambient = nil, nil
+addcmd("ambient", {}, function(args, speaker)
+	if not args[1] or not args[2] or not args[3] then return end
+
+	if not orig_ambient then
+		orig_ambient = Lighting.Ambient
+		orig_outdoor_ambient = Lighting.OutdoorAmbient
+	end
+
+	local r = tonumber(args[1]) or 0
+	local g = tonumber(args[2]) or 0
+	local b = tonumber(args[3]) or 0
+
+	local newcol = Color3.fromRGB(r, g, b)
+	Lighting.Ambient = newcol
+	Lighting.OutdoorAmbient = newcol
+end)
+
+addcmd("unambient", {}, function(args, speaker)
+	if orig_ambient and orig_outdoor_ambient then
+		Lighting.Ambient = orig_ambient
+		Lighting.OutdoorAmbient = orig_outdoor_ambient
+
+		orig_ambient = nil
+		orig_outdoor_ambient = nil
+	end
 end)
 
 addcmd('day',{},function(args, speaker)
@@ -11451,6 +12268,11 @@ end)
 
 addcmd('night',{},function(args, speaker)
 	Lighting.ClockTime = 0
+end)
+
+addcmd('time',{},function(args, speaker)
+	if not isNumber(args[1]) then return end
+	Lighting.ClockTime = args[1]
 end)
 
 addcmd('nofog',{},function(args, speaker)
@@ -11466,12 +12288,38 @@ addcmd('brightness',{},function(args, speaker)
 	Lighting.Brightness = args[1]
 end)
 
-addcmd('globalshadows',{'gshadows'},function(args, speaker)
-	Lighting.GlobalShadows = true
+daynightthread = nil
+addcmd("dncycle", {"daynightcycle"}, function(args, speaker)
+	execCmd("undncycle nonotify")
+
+	local step = tonumber(args[1]) or 0.05
+	local delay_time = tonumber(args[2]) or 0.05
+
+	notify("Day/Night Cycle", "Started client day/night cycle.")
+
+	daynightthread = task.spawn(function()
+		while true do
+			Lighting.ClockTime = (Lighting.ClockTime + step) % 24
+			task.wait(delay_time)
+		end
+	end)
 end)
 
-addcmd('unglobalshadows',{'nogshadows','ungshadows','noglobalshadows'},function(args, speaker)
-	Lighting.GlobalShadows = false
+addcmd("undncycle", {"stopdncycle"}, function(args, speaker)
+	if not daynightthread then return end
+	task.cancel(daynightthread)
+	daynightthread = nil
+	if args[1] ~= "nonotify" then
+		notify("Day/Night Cycle", "Stopped day/night cycle.")
+	end
+end)
+
+addcmd("globalshadows", {"gshadows"}, function(args, speaker)
+    Lighting.GlobalShadows = true
+end)
+
+addcmd("unglobalshadows", {"ungshadows"}, function(args, speaker)
+    Lighting.GlobalShadows = false
 end)
 
 origsettings = {abt = Lighting.Ambient, oabt = Lighting.OutdoorAmbient, brt = Lighting.Brightness, time = Lighting.ClockTime, fe = Lighting.FogEnd, fs = Lighting.FogStart, gs = Lighting.GlobalShadows}
@@ -11487,35 +12335,40 @@ addcmd('restorelighting',{'rlighting'},function(args, speaker)
 end)
 
 addcmd('stun',{'platformstand'},function(args, speaker)
-	speaker.Character:FindFirstChildOfClass('Humanoid').PlatformStand = true
+	speaker.Character:FindFirstChildWhichIsA('Humanoid').PlatformStand = true
 end)
 
 addcmd('unstun',{'nostun','unplatformstand','noplatformstand'},function(args, speaker)
-	speaker.Character:FindFirstChildOfClass('Humanoid').PlatformStand = false
+	speaker.Character:FindFirstChildWhichIsA('Humanoid').PlatformStand = false
 end)
 
 addcmd('norotate',{'noautorotate'},function(args, speaker)
-	speaker.Character:FindFirstChildOfClass('Humanoid').AutoRotate  = false
+	speaker.Character:FindFirstChildWhichIsA('Humanoid').AutoRotate = false
 end)
 
 addcmd('unnorotate',{'autorotate'},function(args, speaker)
-	speaker.Character:FindFirstChildOfClass('Humanoid').AutoRotate  = true
+	speaker.Character:FindFirstChildWhichIsA('Humanoid').AutoRotate = true
 end)
 
-addcmd('enablestate',{},function(args, speaker)
-	local x = args[1]
-	if not tonumber(x) then
-		local x = Enum.HumanoidStateType[args[1]]
+function state_change(st, endis, speaker)
+	if not tonumber(st) then
+		st = Enum.HumanoidStateType[st]
 	end
-	speaker.Character:FindFirstChildOfClass("Humanoid"):SetStateEnabled(x, true)
+	if speaker.Character and speaker.Character:FindFirstChildWhichIsA("Humanoid") then
+		speaker.Character:FindFirstChildWhichIsA("Humanoid"):SetStateEnabled(st, endis)
+	end
+end
+
+addcmd('enablestate',{},function(args, speaker)
+	if args[1] then
+		state_change(args[1], true, speaker)
+	end
 end)
 
 addcmd('disablestate',{},function(args, speaker)
-	local x = args[1]
-	if not tonumber(x) then
-		local x = Enum.HumanoidStateType[args[1]]
+	if args[1] then
+		state_change(args[1], false, speaker)
 	end
-	speaker.Character:FindFirstChildOfClass("Humanoid"):SetStateEnabled(x, false)
 end)
 
 addcmd('drophats',{'drophat'},function(args, speaker)
@@ -11539,13 +12392,13 @@ addcmd('deletehats',{'nohats','rhats'},function(args, speaker)
 end)
 
 addcmd('droptools',{'droptool'},function(args, speaker)
-	for i,v in pairs(Players.LocalPlayer.Backpack:GetChildren()) do
+	for i,v in pairs(speaker.Backpack:GetChildren()) do
 		if v:IsA("Tool") then
-			v.Parent = Players.LocalPlayer.Character
+			v.Parent = speaker.Character
 		end
 	end
 	wait()
-	for i,v in pairs(Players.LocalPlayer.Character:GetChildren()) do
+	for i,v in pairs(speaker.Character:GetChildren()) do
 		if v:IsA("Tool") then
 			v.Parent = workspace
 		end
@@ -11877,6 +12730,19 @@ addcmd('invisfling',{},function(args, speaker)
 	bambam.Location = getRoot(speaker.Character).Position
 end)
 
+addcmd("clickfor", {}, function(args, speaker)
+	clickFor = true
+end)
+
+addcmd("unclickfor", {}, function(args, speaker)
+	clickFor = false
+end)
+
+addcmd("clicktype", {}, function(args, speaker)
+	clickType = args[1] and args[1]:lower() or "bang"
+	return "Assigned as " .. clickType
+end)
+
 addcmd("antifling", {}, function(args, speaker)
 	if antifling then
 		antifling:Disconnect()
@@ -11906,63 +12772,6 @@ addcmd("toggleantifling", {}, function(args, speaker)
 	execCmd(antifling and "unantifling" or "antifling")
 end)
 
-function attach(speaker,target)
-	if tools(speaker) then
-		local char = speaker.Character
-		local tchar = target.Character
-		local hum = speaker.Character:FindFirstChildOfClass("Humanoid")
-		local hrp = getRoot(speaker.Character)
-		local hrp2 = getRoot(target.Character)
-		hum.Name = "1"
-		local newHum = hum:Clone()
-		newHum.Parent = char
-		newHum.Name = "Humanoid"
-		wait()
-		hum:Destroy()
-		workspace.CurrentCamera.CameraSubject = char
-		newHum.DisplayDistanceType = "None"
-		local tool = speaker:FindFirstChildOfClass("Backpack"):FindFirstChildOfClass("Tool") or speaker.Character:FindFirstChildOfClass("Tool")
-		tool.Parent = char
-		hrp.CFrame = hrp2.CFrame * CFrame.new(0, 0, 0) * CFrame.new(math.random(-100, 100)/200,math.random(-100, 100)/200,math.random(-100, 100)/200)
-		local n = 0
-		repeat
-			wait(.1)
-			n = n + 1
-			hrp.CFrame = hrp2.CFrame
-		until (tool.Parent ~= char or not hrp or not hrp2 or not hrp.Parent or not hrp2.Parent or n > 250) and n > 2
-	else
-		notify('Tool Required','You need to have an item in your inventory to use this command')
-	end
-end
-
-function kill(speaker,target,fast)
-	if tools(speaker) then
-		if target ~= nil then
-			local NormPos = getRoot(speaker.Character).CFrame
-			if not fast then
-				refresh(speaker)
-				wait()
-				repeat wait() until speaker.Character ~= nil and getRoot(speaker.Character)
-				wait(0.3)
-			end
-			local hrp = getRoot(speaker.Character)
-			attach(speaker,target)
-			repeat
-				wait()
-				hrp.CFrame = CFrame.new(999999, workspace.FallenPartsDestroyHeight + 5,999999)
-			until not getRoot(target.Character) or not getRoot(speaker.Character)
-			local char = speaker.CharacterAdded:Wait()
-			local humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			while not humanoid:IsA("Humanoid") do
-				humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			end
-			humanoid.RootPart.CFrame = NormPos
-		end
-	else
-		notify('Tool Required','You need to have an item in your inventory to use this command')
-	end
-end
-
 addcmd("handlekill", {"hkill"}, function(args, speaker)
 	if not firetouchinterest then
 		return notify("Incompatible Exploit", "Your exploit does not support this command (missing firetouchinterest)")
@@ -11976,12 +12785,16 @@ addcmd("handlekill", {"hkill"}, function(args, speaker)
 	local range = tonumber(args[2]) or math.huge
 	if range ~= math.huge then notify("Handle Kill", ("Started!\nRadius: %s"):format(tostring(range):upper())) end
 
-	while task.wait() and speaker.Character and tool.Parent and tool.Parent == speaker.Character do
-		for _, plr in next, getPlayer(args[1], speaker) do
-			plr = Players[plr]
-			if plr ~= speaker and plr.Character then
-				local hum = plr.Character:FindFirstChildWhichIsA("Humanoid")
-				local root = hum and getRoot(plr.Character)
+	local totlplrs = getPlayer(args[1], speaker)
+	while true do
+		task.wait()
+		if not speaker.Character or tool.Parent ~= speaker.Character then break end
+
+		for _, plr in pairs(totlplrs) do
+			local isrealplr = plr and Players:FindFirstChild(plr)
+			if isrealplr and isrealplr ~= speaker and isrealplr.Character then
+				local hum = isrealplr.Character:FindFirstChildWhichIsA("Humanoid")
+				local root = hum and getRoot(isrealplr.Character)
 
 				if root and hum.Health > 0 and hum:GetState() ~= Enum.HumanoidStateType.Dead and speaker:DistanceFromCharacter(root.Position) <= range then
 					firetouchinterest(handle, root, 1)
@@ -12023,63 +12836,44 @@ addcmd("unteleportwalk", {"untpwalk"}, function(args, speaker)
     tpwalking:Disconnect()
 end)
 
-function bring(speaker,target,fast)
-	if tools(speaker) then
-		if target ~= nil then
-			local NormPos = getRoot(speaker.Character).CFrame
-			if not fast then
-				refresh(speaker)
-				wait()
-				repeat wait() until speaker.Character ~= nil and getRoot(speaker.Character)
-				wait(0.3)
-			end
-			local hrp = getRoot(speaker.Character)
-			attach(speaker,target)
-			repeat
-				wait()
-				hrp.CFrame = NormPos
-			until not getRoot(target.Character) or not getRoot(speaker.Character)
-			local char = speaker.CharacterAdded:Wait()
-			local humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			while not humanoid:IsA("Humanoid") do
-				humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			end
-			humanoid.RootPart.CFrame = NormPos
-		end
-	else
-		notify('Tool Required','You need to have an item in your inventory to use this command')
-	end
-end
+local infinitypathtool
+addcmd('infpathtools',{},function(args,speaker)
+    if tools(speaker) then
+        execCmd("uninfpathtools")
 
-function teleport(speaker,target,target2,fast)
-	if tools(speaker) then
-		if target ~= nil then
-			local NormPos = getRoot(speaker.Character).CFrame
-			if not fast then
-				refresh(speaker)
-				wait()
-				repeat wait() until speaker.Character ~= nil and getRoot(speaker.Character)
-				wait(0.3)
-			end
-			local hrp = getRoot(speaker.Character)
-			local hrp2 = getRoot(target2.Character)
-			attach(speaker,target)
-			repeat
-				wait()
-				hrp.CFrame = hrp2.CFrame
-			until not getRoot(target.Character) or not getRoot(speaker.Character)
-			wait(1)
-			local char = speaker.CharacterAdded:Wait()
-			local humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			while not humanoid:IsA("Humanoid") do
-				humanoid = char:FindFirstChildOfClass("Humanoid") or char.ChildAdded:Wait()
-			end
-			humanoid.RootPart.CFrame = NormPos
-		end
-	else
-		notify('Tool Required','You need to have an item in your inventory to use this command')
+        local theta = 0
+
+        local function calculateLemniscate(theta)
+            local x = math.cos(theta) / (.5 + math.sin(theta)^2)
+            local z = math.cos(theta) * math.sin(theta) / (.5 + math.sin(theta)^2)
+            return x, z
+        end
+
+        infinitypathtool = RunService.Heartbeat:Connect(function()
+			if not speaker.Character or not speaker:FindFirstChildOfClass("Backpack") then return end
+            for i, v in pairs(speaker.Character:GetChildren()) do
+                if v:IsA("Tool") then
+                    theta = theta + 0.02
+
+                    local X, Z = calculateLemniscate(theta)
+
+                    v.Grip = CFrame.new(X, Z, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+                    v.Parent = speaker.Backpack
+                    v.Parent = speaker.Character
+                end
+            end
+        end)
+    else
+        notify('Tool Required', 'You need to have an item in your inventory to use this command')
+    end
+end)
+
+addcmd('uninfpathtools',{},function(args,speaker)
+	if infinitypathtool then
+    	infinitypathtool:Disconnect()
+    	infinitypathtool = nil
 	end
-end
+end)
 
 addcmd('spin',{},function(args, speaker)
 	local spinSpeed = 20
@@ -12157,9 +12951,9 @@ addcmd('walltp',{},function(args, speaker)
 		if hit:IsA("BasePart") and hit.Position.Y > Root.Position.Y - speaker.Character:FindFirstChildOfClass('Humanoid').HipHeight then
 			local hitP = getRoot(hit.Parent)
 			if hitP ~= nil then
-				Root.CFrame = hit.CFrame * CFrame.new(Root.CFrame.lookVector.X,hitP.Size.Z/2 + speaker.Character:FindFirstChildOfClass('Humanoid').HipHeight,Root.CFrame.lookVector.Z)
+				Root.CFrame = hit.CFrame * CFrame.new(Root.CFrame.LookVector.X,hitP.Size.Z/2 + speaker.Character:FindFirstChildOfClass('Humanoid').HipHeight,Root.CFrame.LookVector.Z)
 			elseif hitP == nil then
-				Root.CFrame = hit.CFrame * CFrame.new(Root.CFrame.lookVector.X,hit.Size.Y/2 + speaker.Character:FindFirstChildOfClass('Humanoid').HipHeight,Root.CFrame.lookVector.Z)
+				Root.CFrame = hit.CFrame * CFrame.new(Root.CFrame.LookVector.X,hit.Size.Y/2 + speaker.Character:FindFirstChildOfClass('Humanoid').HipHeight,Root.CFrame.LookVector.Z)
 			end
 		end
 	end
@@ -12573,12 +13367,29 @@ addcmd("fakeout", {}, function(args, speaker)
 	end
 end)
 
-addcmd("trip", {}, function(args, speaker)
+function tripov(speaker, tri, state)
 	local humanoid = speaker.Character and speaker.Character:FindFirstChildWhichIsA("Humanoid")
 	local root = speaker.Character and getRoot(speaker.Character)
-	if humanoid and root then
+	if not humanoid or not root then return end
+	if not state then
 		humanoid:ChangeState(Enum.HumanoidStateType.FallingDown)
-		root.Velocity = root.CFrame.LookVector * 30
+		root.AssemblyLinearVelocity = root.CFrame.LookVector * tri
+	else
+		humanoid.PlatformStand = true
+		root.AssemblyLinearVelocity = root.CFrame.LookVector * tri
+		root.AssemblyAngularVelocity = Vector3.new(0, 0, 4)
+		
+		task.delay(1.5, function()
+			if humanoid and humanoid.Parent then humanoid.PlatformStand = false end
+		end)
+	end
+end
+
+addcmd("trip", {}, function(args, speaker)
+	local tripster = tonumber(args[1]) or 30
+	local volatile = parseBoolean(args[2]) or false
+	if isNumber(tripster) then
+		tripov(speaker, tripster, volatile)
 	end
 end)
 
@@ -12610,7 +13421,7 @@ addcmd("scare", {"spook"}, function(args, speaker)
 
 		if root and targetRoot and target ~= speaker then
 			oldpos = root.CFrame
-			root.CFrame = targetRoot.CFrame + targetRoot.CFrame.lookVector * 2
+			root.CFrame = targetRoot.CFrame + targetRoot.CFrame.LookVector * 2
 			root.CFrame = CFrame.new(root.Position, targetRoot.Position)
 			task.wait(0.5)
 			root.CFrame = oldpos
@@ -12785,9 +13596,7 @@ addcmd("phonebook", {"call"}, function(args, speaker)
 end)
 
 local freezingua = nil
-frozenParts = {}
-addcmd('freezeunanchored',{'freezeua'},function(args, speaker)
-	local badnames = {
+local badnames = {
 		"Head",
 		"UpperTorso",
 		"LowerTorso",
@@ -12809,41 +13618,53 @@ addcmd('freezeunanchored',{'freezeua'},function(args, speaker)
 		"Right Leg",
 		"Left Leg",
 		"HumanoidRootPart"
-	}
+}
+
+frozenParts = {}
+addcmd('freezeunanchored',{'freezeua'},function(args, speaker)
+	execCmd("thawunanchored")
+
 	local function FREEZENOOB(v)
-		if v:IsA("BasePart" or "UnionOperation") and v.Anchored == false then
+		if v:IsA("BasePart") and not v.Anchored then
 			local BADD = false
 			for i = 1,#badnames do
 				if v.Name == badnames[i] then
 					BADD = true
 				end
 			end
+
 			if speaker.Character and v:IsDescendantOf(speaker.Character) then
 				BADD = true
 			end
-			if BADD == false then
+
+			if not BADD then
 				for i,c in pairs(v:GetChildren()) do
 					if c:IsA("BodyPosition") or c:IsA("BodyGyro") then
 						c:Destroy()
 					end
 				end
+
 				local bodypos = Instance.new("BodyPosition")
 				bodypos.Parent = v
 				bodypos.Position = v.Position
 				bodypos.MaxForce = Vector3.new(math.huge,math.huge,math.huge)
+
 				local bodygyro = Instance.new("BodyGyro")
 				bodygyro.Parent = v
 				bodygyro.CFrame = v.CFrame
 				bodygyro.MaxTorque = Vector3.new(math.huge,math.huge,math.huge)
+
 				if not table.find(frozenParts,v) then
 					table.insert(frozenParts,v)
 				end
 			end
 		end
 	end
+
 	for i,v in pairs(workspace:GetDescendants()) do
 		FREEZENOOB(v)
 	end
+
 	freezingua = workspace.DescendantAdded:Connect(FREEZENOOB)
 end)
 
@@ -12851,6 +13672,7 @@ addcmd('thawunanchored',{'thawua','unfreezeunanchored','unfreezeua'},function(ar
 	if freezingua then
 		freezingua:Disconnect()
 	end
+
 	for i,v in pairs(frozenParts) do
 		for i,c in pairs(v:GetChildren()) do
 			if c:IsA("BodyPosition") or c:IsA("BodyGyro") then
@@ -12858,32 +13680,41 @@ addcmd('thawunanchored',{'thawua','unfreezeunanchored','unfreezeua'},function(ar
 			end
 		end
 	end
+
 	frozenParts = {}
 end)
 
 addcmd('tpunanchored',{'tpua'},function(args, speaker)
-	local players = getPlayer(args[1], speaker)
-	for i,v in pairs(players) do
-		local Forces = {}
-		for _,part in pairs(workspace:GetDescendants()) do
-			if Players[v].Character:FindFirstChild('Head') and part:IsA("BasePart" or "UnionOperation" or "Model") and part.Anchored == false and not part:IsDescendantOf(speaker.Character) and part.Name == "Torso" == false and part.Name == "Head" == false and part.Name == "Right Arm" == false and part.Name == "Left Arm" == false and part.Name == "Right Leg" == false and part.Name == "Left Leg" == false and part.Name == "HumanoidRootPart" == false then
-				for i,c in pairs(part:GetChildren()) do
-					if c:IsA("BodyPosition") or c:IsA("BodyGyro") then
-						c:Destroy()
-					end
-				end
-				local ForceInstance = Instance.new("BodyPosition")
-				ForceInstance.Parent = part
-				ForceInstance.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-				table.insert(Forces, ForceInstance)
-				if not table.find(frozenParts,part) then
-					table.insert(frozenParts,part)
-				end
+	local tpuaplrd = getPlayer(args[1], speaker)[1]
+	local tpuaplr = tpuaplrd and Players:FindFirstChild(tpuaplrd)
+
+	if not tpuaplrd or not tpuaplr.Character then return end
+	if not tpuaplr.Character:FindFirstChild('Head') then return end
+	if not speaker.Character then return end
+	local Forces = {}
+	
+	for _, part in pairs(workspace:GetDescendants()) do
+		if not part:IsA("BasePart") then continue end
+		if part.Anchored or part:IsDescendantOf(speaker.Character) then continue end
+		if table.find(badnames, part.Name) then continue end
+		for i,c in pairs(part:GetChildren()) do
+			if c:IsA("BodyPosition") or c:IsA("BodyGyro") then
+				c:Destroy()
 			end
 		end
-		for i,c in pairs(Forces) do
-			c.Position = Players[v].Character.Head.Position
+		
+		local ForceInstance = Instance.new("BodyPosition")
+		ForceInstance.Parent = part
+		ForceInstance.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+
+		table.insert(Forces, ForceInstance)
+		if not table.find(frozenParts,part) then
+			table.insert(frozenParts,part)
 		end
+	end
+
+	for i,c in pairs(Forces) do
+		c.Position = tpuaplr.Character.Head.Position
 	end
 end)
 
@@ -12977,7 +13808,7 @@ addcmd('autokeypress',{'keypress'},function(args, speaker)
 				end
 			end
 		end)
-		notify('Auto Key Press',"Press [backspace] and [=] at the same time to stop")
+		notify("Auto Key Press", "Press [backspace] and [=] at the same time to stop (or type 'unautokeypress')")
 		repeat wait(clickDelay)
 			keypress(code)
 			wait(releaseDelay)
@@ -12985,7 +13816,7 @@ addcmd('autokeypress',{'keypress'},function(args, speaker)
 		until autoKeyPressing == false
 		if cancelAutoKeyPress then cancelAutoKeyPress:Disconnect() keyrelease(code) end
 	else
-		notify('Auto Key Press',"Your exploit doesn't have the ability to use auto key press")
+		notify("Auto Key Press", "Your exploit does not support this command (missing keypress or keyrelease)")
 	end
 end)
 
@@ -13033,9 +13864,8 @@ addcmd('removecmd',{'deletecmd'},function(args, speaker)
 end)
 
 addcmd("debug", {}, function(args, speaker)
-    local opt = parseBoolean(args[1], true)
-    _G.IY_DEBUG = opt
-    notify("debug", tostring(opt), 1)
+    _G.IY_DEBUG = parseBoolean(args[1], true)
+    return _G.IY_DEBUG and "Enabled" or "Disabled"
 end)
 
 local lySounds = {}
@@ -13184,29 +14014,29 @@ eventEditor.RegisterEvent("OnChatted",{
 	{Type="String",Name="Message Filter ($2)"}
 })
 
-function hookCharEvents(plr,instant)
+function hookCharEvents(plr, instant)
 	task.spawn(function()
 		local char = plr.Character
 		if not char then return end
 
-		local humanoid = char:WaitForChild("Humanoid",10)
-		if not humanoid then return end
+		local humanoid = char:WaitForChild("Humanoid", 10)
+		if not humanoid or not humanoid:IsA("Humanoid") then return end
 
 		local oldHealth = humanoid.Health
 		humanoid.HealthChanged:Connect(function(health)
 			local change = math.abs(oldHealth - health)
 			if oldHealth > health then
-				eventEditor.FireEvent("OnDamage",plr.Name,tonumber(health))
+				eventEditor.FireEvent("OnDamage", plr.Name, tonumber(health))
 			end
 			oldHealth = health
 		end)
 
 		humanoid.Died:Connect(function()
-			eventEditor.FireEvent("OnDied",plr.Name)
+			eventEditor.FireEvent("OnDied", plr.Name)
 
 			local killedBy = humanoid:FindFirstChild("creator")
-			if killedBy and killedBy.Value and killedBy.Value.Parent then
-				eventEditor.FireEvent("OnKilled",plr.Name,killedBy.Name)
+			if killedBy and killedBy:IsA("ObjectValue") and killedBy.Value and killedBy.Value.Parent then
+				eventEditor.FireEvent("OnKilled", plr.Name, killedBy.Name)
 			end
 		end)
 	end)
@@ -13229,26 +14059,34 @@ Players.PlayerAdded:Connect(function(plr)
 end)
 
 if not isLegacyChat then
-	TextChatService.MessageReceived:Connect(function(message)
-		if message.TextSource and message.Status ~= Enum.TextChatMessageStatus.InvalidTextChannelPermissions then
-			local player = Players:GetPlayerByUserId(message.TextSource.UserId)
+	TextChatService.MessageReceived:Connect(function(textChatMessage)
+		if textChatMessage.TextSource and textChatMessage.Status ~= Enum.TextChatMessageStatus.InvalidTextChannelPermissions then
+			local player = Players:GetPlayerByUserId(textChatMessage.TextSource.UserId)
 			if not player then return end
 
+            local message = textChatMessage.Text
+            pcall(function() if textChatMessage.WasRewritten == true then message = "(rephrased) " .. textChatMessage.RewrittenText end end)
+
 			if logsEnabled == true then
-				CreateLabel(player.Name, message.Text)
+				CreateLabel(player.Name, message)
 			end
 			if player.UserId == Players.LocalPlayer.UserId then
-				do_exec(message.Text, Players.LocalPlayer)
+				do_exec(message, Players.LocalPlayer)
 			end
-			eventEditor.FireEvent("OnChatted", player.Name, message.Text)
-			sendChatWebhook(player, message.Text)
+			eventEditor.FireEvent("OnChatted", player.Name, message)
+			sendChatWebhook(player, message)
+
+			if parroting then
+				if player == Players.LocalPlayer then return end
+				chatMessage(message)
+			end
 		end
 	end)
 end
 
-for _,plr in pairs(Players:GetPlayers()) do
+for _, plr in pairs(Players:GetPlayers()) do
 	pcall(function()
-		plr.CharacterAdded:Connect(function() eventEditor.FireEvent("OnSpawn",tostring(plr)) hookCharEvents(plr) end)
+		plr.CharacterAdded:Connect(function() eventEditor.FireEvent("OnSpawn", tostring(plr)) hookCharEvents(plr) end)
 		hookCharEvents(plr)
 	end)
 end
@@ -13395,7 +14233,7 @@ task.spawn(function()
     task.wait()
     pcall(function()
         Credits:TweenPosition(UDim2.new(0, 0, 0.9, 0), "Out", "Quart", 0.2)
-        Logo:TweenSizeAndPosition(UDim2.new(0, 175, 0, 81), UDim2.new(0, 37, 0, 67), "Out", "Quart", 0.3)
+        Logo:TweenSizeAndPosition(UDim2.new(0, 175, 0, 81), UDim2.new(0, 125, 0, 132), "Out", "Quart", 0.3)
         task.wait(1)
         local OutInfo = TweenInfo.new(1.6809, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0, false, 0)
         TweenService:Create(Logo, OutInfo, {ImageTransparency = 1}):Play()

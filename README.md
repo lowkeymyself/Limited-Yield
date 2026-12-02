@@ -3,6 +3,8 @@
 fork of inf yiff
 by shiftlock and zntrx
 
+Synced to Infinite Yield FE 6.5.
+
 # Use
 
 ```lua
